@@ -6,7 +6,7 @@ describe('generatePassphrase', () => {
   it('returns a URL-safe base64 passphrase', () => {
     const passphrase = generatePassphrase();
 
-    expect(passphrase).toHaveLength(22);
+    expect(passphrase).toHaveLength(43);
     expect(passphrase).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 });

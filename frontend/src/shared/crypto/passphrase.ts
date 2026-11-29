@@ -3,10 +3,11 @@ import { toBase64Url } from './base64url.ts';
 const PASSPHRASE_MIN_LENGTH = 12;
 
 /**
- * 16 random bytes as URL-safe base64 (22 chars). Shown once on the result
- * screen; a custom passphrase can be used instead.
+ * 32 random bytes as URL-safe base64 (43 chars). The wider input keeps a
+ * 128-bit margin against Grover's quadratic speedup; shown once on the result
+ * screen, and a custom passphrase can be used instead.
  */
-export const generatePassphrase = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+export const generatePassphrase = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 
 export type PassphraseStrength = 0 | 1 | 2 | 3;
 

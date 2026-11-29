@@ -118,7 +118,7 @@ One optional passphrase per package; one sealed format for text and files. The s
 - `framed.ts`: the `SIE3` frame container — `seal`/`sealFrame` (deterministic 12-byte IV derived from the chunk index), `encryptFile` (slice-by-slice 4 MiB frames), `openFrames` (buffered decrypt) and `frameDecryptStream` (a `TransformStream` that only emits a frame's plaintext after its GCM tag verifies). `isFramed`/`sealedSizeOf` round it out.
 - `meta.ts`: per-item `{ name, mime }` JSON, sealed with `metaKey` when protected; `buildMeta` / `parseMeta` / `encodeMeta` / `decodeMeta`, fallback `item-<n>` on invalid metadata.
 - `item-content.ts`: `openItemContent` — session-authorized bytes, then open the envelope when sealed.
-- `passphrase.ts`: `generatePassphrase` and `validatePassphrase`.
+- `passphrase.ts`: `generatePassphrase` (32 random bytes, 43 base64url chars) and `validatePassphrase`.
 
 There is no legacy `SIE1`/JSON envelope reader.
 

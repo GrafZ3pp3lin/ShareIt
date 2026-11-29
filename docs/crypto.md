@@ -45,6 +45,11 @@ the URL with `…/s/{packageId}` and passes the secret in router state, never in
 remains the only place that formats the canonical id. See [upload-download.md](upload-download.md)
 for the code-mode guardrails (10-minute TTL, single use).
 
+Generated passphrases use 32 random bytes (43 base64url characters). The extra length is the
+post-quantum margin: Grover halves the effective security level, so 256 bits of passphrase entropy
+leaves 128 bits. The passphrase length is not stored or derived from the package, so links created
+with the older 16-byte passphrases keep working.
+
 The fragment keeps the passphrase out of server logs and `Referer` headers. The salt is derived
 from the package id, so the plain link contains everything needed to derive the key when the
 passphrase is known. After a successful unlock the client removes `#s=` with

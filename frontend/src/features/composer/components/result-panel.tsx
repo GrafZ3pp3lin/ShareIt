@@ -68,7 +68,7 @@ export function ResultPanel(props: ResultPanelProps) {
               <div class="grid gap-1.5">
                 <div class="tiny-label">{t('result.passphrase')}</div>
                 <div class="link-field">
-                  <span class="min-w-0 flex-1 truncate">{passphrase()}</span>
+                  <span class="min-w-0 flex-1 break-all">{passphrase()}</span>
                   <CopyButton value={passphrase()} variant="inline" />
                 </div>
               </div>

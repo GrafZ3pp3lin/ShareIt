@@ -118,7 +118,7 @@ describe('createComposer', () => {
     const composer = renderComposer();
 
     expect(composer.passwordMode()).toBe('generate');
-    expect(composer.generatedPassphrase()).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(composer.generatedPassphrase()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(composer.passwordLabel()).toBe('use generated password');
   });
 

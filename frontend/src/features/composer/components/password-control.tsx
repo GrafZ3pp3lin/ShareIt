@@ -116,7 +116,7 @@ export function PasswordControl(props: PasswordControlProps) {
       <Show when={props.mode === 'generate'}>
         <div class="grid gap-2">
           <div class="flex items-center gap-2 rounded-lg bg-panel-soft px-3 py-2">
-            <span class="min-w-0 flex-1 truncate font-mono text-xs text-ink">{props.generatedPassphrase}</span>
+            <span class="min-w-0 flex-1 break-all font-mono text-xs text-ink">{props.generatedPassphrase}</span>
             <CopyButton value={props.generatedPassphrase} variant="inline" />
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted">

@@ -328,13 +328,13 @@ describe('<ComposerPage />', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'generate' }));
     flush();
 
-    const first = screen.getByText(/^[A-Za-z0-9_-]{22}$/).textContent;
-    expect(first).toHaveLength(22);
+    const first = screen.getByText(/^[A-Za-z0-9_-]{43}$/).textContent;
+    expect(first).toHaveLength(43);
 
     fireEvent.click(screen.getByRole('button', { name: 'regenerate' }));
     flush();
 
-    expect(screen.getByText(/^[A-Za-z0-9_-]{22}$/).textContent).not.toBe(first);
+    expect(screen.getByText(/^[A-Za-z0-9_-]{43}$/).textContent).not.toBe(first);
   });
 
   it('offers retry and completes after a failed upload', async () => {
