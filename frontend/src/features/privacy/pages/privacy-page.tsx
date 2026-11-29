@@ -65,7 +65,7 @@ export function PrivacyPage() {
       <Section title="Packages, guest use, and sign-in">
         <p class={paragraphClass}>
           You can create packages without an account. Signing in is optional and uses our self-hosted Keycloak identity
-          provider (<code class="font-mono text-xs">keycloak.kroet.de</code>) with the{' '}
+          provider (<code class="font-mono text-xs">auth.kroet.de</code>) with the{' '}
           <code class="font-mono text-xs">openid</code> scope; Keycloak processes your login credentials and account
           data, while ShareIt stores only your account UUID (<code class="font-mono text-xs">sub</code> claim) to list
           and manage your links. Guest packages are not linked to any stored identity.
