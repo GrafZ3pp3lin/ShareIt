@@ -106,7 +106,7 @@ export const dict = {
       suggestion: '5 random words is plenty',
       note: 'Encrypts text and files in your browser. The passphrase is never sent to the server — if you lose it, the content is gone.',
       errors: {
-        tooShort: 'Use at least 12 characters.'
+        tooShort: 'Use at least 16 characters.'
       },
       strength: {
         weak: 'weak',

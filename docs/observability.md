@@ -37,9 +37,10 @@ Supported protocols:
 The OTLP resource has `service.name=shareit-api`, `service.version` from the
 assembly and `deployment.environment.name` from the hosting environment.
 
-At startup the API creates the configured S3 bucket before it starts serving
-requests. The S3 health check then uses `HeadBucket`, which requires
-`s3:ListBucket` in addition to the bucket creation permission.
+In Development and Testing the API creates the configured S3 bucket at startup
+(`BlobStorage:S3:CreateBucket=true`). Production pre-creates a private bucket and
+sets `CreateBucket=false`, so the application credential needs no bucket-creation
+right. The S3 health check still uses `HeadBucket`, which requires `s3:ListBucket`.
 
 Logs are exported through the OpenTelemetry logging provider, which shares the
 same resource and exporter settings as metrics and traces. They are only
@@ -88,7 +89,7 @@ The application instruments are emitted from the `ShareIt` meter.
 | `shareit_access_sessions_reused_total` | counter | Package reads that reused a valid access session instead of claiming another access |
 | `shareit_bytes_authorized_total` | counter | Logical content bytes whose download was authorized by an access session |
 | `shareit_unlock_failures_total` | counter | Failed unlock attempts |
-| `shareit_rate_limited_total` | counter | Requests rejected by the package-read, short-code lookup, download or upload rate limiter |
+| `shareit_rate_limited_total` | counter | Requests rejected by the package-read, metadata, owner, short-code lookup, download or upload rate limiter |
 | `shareit_short_code_lookups_total{result}` | counter | Short-code locator lookup results: `found`, `not_found` or `invalid` |
 | `shareit_short_code_allocations_total{result}` | counter | Locator allocation results: `created`, `existing`, `exhausted` or `invalid_generator` |
 | `shareit_short_code_burns_total` | counter | Code-mode packages invalidated after five failed unlock proofs |

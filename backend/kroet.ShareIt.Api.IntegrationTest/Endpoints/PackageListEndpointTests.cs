@@ -78,6 +78,17 @@ public sealed class PackageListEndpointTests : ShareItApiTestBase
     }
 
     [TestMethod]
+    public async Task ListPackages_AsOwner_DefaultsToNoStore()
+    {
+        var ownerId = Guid.NewGuid();
+
+        var response = await ListPackagesAsync(userId: ownerId);
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [TestMethod]
     public async Task ListPackages_ReportsItemCountTotalSizeAndRemainingAccesses()
     {
         var ownerId = Guid.NewGuid();

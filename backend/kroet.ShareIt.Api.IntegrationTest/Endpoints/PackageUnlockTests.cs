@@ -62,6 +62,52 @@ public sealed class PackageUnlockTests : ShareItApiTestBase
     }
 
     [TestMethod]
+    public async Task GetPackage_StoresOnlyASha256HashOfTheVerifier()
+    {
+        var verifier = Verifier();
+        var (packageId, _) = await CreatePackageWithItemAsync(
+            maxAccessCount: 1, unlockVerifier: verifier);
+
+        var stored = await GetStoredUnlockVerifierAsync(packageId);
+
+        Assert.IsNotNull(stored);
+        StringAssert.Matches(stored, new System.Text.RegularExpressions.Regex("^sha256:[0-9a-f]{64}$"));
+        Assert.AreNotEqual(verifier, stored);
+    }
+
+    [TestMethod]
+    public async Task GetPackage_WithTheStoredHashAsProof_Returns401()
+    {
+        var verifier = Verifier();
+        var (packageId, _) = await CreatePackageWithItemAsync(
+            maxAccessCount: 1, unlockVerifier: verifier);
+        var stored = await GetStoredUnlockVerifierAsync(packageId);
+        Assert.IsNotNull(stored);
+
+        var response = await GetPackageAsync(packageId, unlockProof: stored);
+
+        Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.AreEqual(0, (await GetShellAsync(packageId)).CurrentAccessCount);
+    }
+
+    [TestMethod]
+    public async Task CreatePackage_IdempotentRetryAcceptsTheOriginalRawProof()
+    {
+        var verifier = Verifier();
+        var created = await CreateShortCodePackageAsync(verifier: verifier);
+
+        var retry = await SendCreatePackageAsync(
+            PackageRequest(created.Id, useShortCode: true, unlockVerifier: verifier),
+            unlockProof: verifier,
+            uploadToken: created.UploadToken);
+
+        Assert.AreEqual(HttpStatusCode.OK, retry.StatusCode, await retry.Content.ReadAsStringAsync());
+        var stored = await GetStoredUnlockVerifierAsync(created.Id);
+        Assert.IsNotNull(stored);
+        StringAssert.Matches(stored, new System.Text.RegularExpressions.Regex("^sha256:[0-9a-f]{64}$"));
+    }
+
+    [TestMethod]
     public async Task GetPackage_WithCorrectProof_ReturnsContentAndConsumesOneAccess()
     {
         var verifier = Verifier();

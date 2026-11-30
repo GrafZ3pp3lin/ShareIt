@@ -1,3 +1,5 @@
+using FluentValidation;
+
 namespace kroet.ShareIt.Api.Configuration;
 
 /// <summary>
@@ -22,4 +24,12 @@ public sealed class DpopSettings : ISettings
     public int ProofMaxAgeSeconds { get; set; } = 300;
 
     public static string SectionName => "Auth:Dpop";
+}
+
+public sealed class DpopSettingsValidator : AbstractValidator<DpopSettings>
+{
+    public DpopSettingsValidator()
+    {
+        RuleFor(x => x.ProofMaxAgeSeconds).GreaterThan(0);
+    }
 }

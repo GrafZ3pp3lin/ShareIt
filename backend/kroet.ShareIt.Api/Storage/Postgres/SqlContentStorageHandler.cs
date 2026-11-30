@@ -285,6 +285,18 @@ public class SqlContentStorageHandler : IContentStorageHandler, IMetricsSnapshot
     }
 
     /// <inheritdoc />
+    public async Task<long> GetTotalContentBytesAsync(CancellationToken cancellationToken = default)
+    {
+        const string sumSql = "SELECT COALESCE(SUM(size), 0)::bigint FROM contents";
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        return await connection.ExecuteScalarAsync<long>(
+            new CommandDefinition(sumSql, cancellationToken: cancellationToken));
+    }
+
+    /// <inheritdoc />
     public async Task<ContentModel?> GetContentAsync(Guid contentId, CancellationToken cancellationToken = default)
     {
         const string selectSql = """

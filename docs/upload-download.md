@@ -283,7 +283,7 @@ X-Access-Session: <opaque token>         # optional, when this tab already has o
 
 The API processes the open in this order:
 
-1. Load the package shell: id, verifier, expiry and counters. No items and no blob reads.
+1. Load the package shell: id, verifier hash, expiry and counters. No items and no blob reads.
 2. Missing package: `404`. Expired package: `410`.
 3. Protected package with a missing or wrong proof: `401`, no item data and no access claim. On a
    code-mode package each miss increments `failed_unlock_attempts`; the fifth miss sets the
@@ -392,9 +392,20 @@ Defaults from `appsettings.json`; all values are configurable.
 | Maximum items per package | 100 | 100 |
 | Maximum request body | 512 MB | 512 MB |
 
-Package reads are limited to 20 per 15 minutes per `(package id, remote IP)`. Downloads are
-limited to 120 per minute per remote IP, and uploads to 120 per minute per remote IP. A rejected
-request returns `429` with `Retry-After`.
+Package reads are limited to 20 per 15 minutes per remote IP: random package ids share one budget,
+so id probing does not get a fresh allowance per id. Upload-limit reads are limited to 60 per 15
+minutes per remote IP. Owner list/delete requests share one budget of 60 per minute per remote IP,
+keyed by IP rather than account so self-registered users cannot mint fresh partitions. Downloads
+are limited to 120 per minute per remote IP, and uploads to 120 per minute per remote IP. A
+rejected request returns `429` with `Retry-After` and `Cache-Control: no-store`.
+
+Live content has one best-effort logical quota (`UploadSettings:StorageQuotaMb`). Before an upload
+body is streamed, the API sums `contents.size`; when stored bytes plus the declared item size would
+exceed the quota it returns a `413` ProblemDetails. Concurrent uploads can overshoot the quota, so
+choose a value below the space available to blob storage and keep disk headroom for in-flight
+uploads and not-yet-reclaimed objects.
+
+Every `/api` response defaults to `Cache-Control: no-store`, including error responses.
 
 | Status | Meaning in the transfer flow |
 | --- | --- |
@@ -404,15 +415,15 @@ request returns `429` with `Retry-After`.
 | `404` | Unknown package/item, or a package-gone problem on download |
 | `409` | A package or item id is already in use with different content |
 | `410` | Package expired, exhausted, or empty |
-| `413` | Body above the per-identity upload limit |
+| `413` | Body above the per-identity upload limit, a JSON-body endpoint cap, or the logical storage quota |
 | `415` | Upload body is not `application/octet-stream` |
-| `429` | A package-read, download or upload rate limit was hit |
+| `429` | A package-read, metadata, owner, short-code, download or upload rate limit was hit |
 
 ## Storage and lifecycle
 
 | Data | Location |
 | --- | --- |
-| Package metadata, verifier, expiry, counters and upload-token hash | `content_packages` |
+| Package metadata, verifier hash, expiry, counters and upload-token hash | `content_packages` |
 | Item kind, size, opaque `meta` and blob key | `contents` |
 | Access sessions (token hash, nullable user binding, expiry) | `access_sessions` |
 | Blob deletion queue | `blob_deletion_jobs` |

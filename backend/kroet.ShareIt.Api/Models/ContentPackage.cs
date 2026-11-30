@@ -27,9 +27,10 @@ public record ContentPackage
     public int FailedUnlockAttempts { get; init; }
 
     /// <summary>
-    /// Base64url HMAC-SHA256 proof of the package passphrase, or null when
-    /// the package is not protected. The server only compares it in constant
-    /// time and never logs it.
+    /// Stored unlock-verifier hash (<c>sha256:</c> + lowercase hex of the
+    /// SHA-256 over the 32 verifier bytes), or null when the package is not
+    /// protected. The raw verifier is only accepted at the API boundary; it
+    /// is never stored or logged.
     /// </summary>
     public string? UnlockVerifier { get; init; }
 

@@ -355,7 +355,7 @@ describe('createComposer', () => {
     composer.setCustomPassphrase('too short');
     flush();
 
-    expect(composer.passphraseError()).toBe('Use at least 12 characters.');
+    expect(composer.passphraseError()).toBe('Use at least 16 characters.');
     expect(composer.canSubmit()).toBe(false);
 
     composer.setCustomPassphrase('long enough passphrase');

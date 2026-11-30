@@ -88,6 +88,13 @@ public interface IContentStorageHandler
     Task<PackageListPage> ListPackagesAsync(Guid userId, string? cursor, int take, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Returns the logical size of all live content items, in bytes. Used by
+    /// the best-effort storage quota before an upload is streamed.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<long> GetTotalContentBytesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Retrieves content data by its ID.
     /// </summary>
     /// <param name="contentId">The unique content identifier.</param>

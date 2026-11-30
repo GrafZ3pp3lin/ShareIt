@@ -46,6 +46,9 @@ internal sealed class DelegatingContentStorageHandler(
         CancellationToken cancellationToken = default)
         => inner.ListPackagesAsync(userId, cursor, take, cancellationToken);
 
+    public Task<long> GetTotalContentBytesAsync(CancellationToken cancellationToken = default)
+        => inner.GetTotalContentBytesAsync(cancellationToken);
+
     public Task<ContentModel?> GetContentAsync(Guid contentId, CancellationToken cancellationToken = default)
         => inner.GetContentAsync(contentId, cancellationToken);
 

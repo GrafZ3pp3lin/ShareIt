@@ -8,7 +8,7 @@ Unprotected packages use raw payload bytes and plaintext JSON metadata.
 | --- | --- |
 | Passphrase | the `#s=` link fragment or the gate input; never sent to the API |
 | Package key | browser memory only |
-| Unlock verifier | `content_packages.unlock_verifier` and the `X-Unlock-Proof` header |
+| Unlock verifier | `X-Unlock-Proof`; only its `sha256:` hash is stored in `content_packages.unlock_verifier` |
 | Item content keys and metadata keys | derived on demand from the package key |
 | Sealed content | S3-compatible blob storage |
 | Sealed or plaintext metadata | `contents.meta` as base64url text |
@@ -90,10 +90,11 @@ itemKey(i) = HKDF-SHA256(key, salt = idBytes(i), info = "shareit/item")      -> 
 metaKey(i) = HKDF-SHA256(key, salt = idBytes(i), info = "shareit/item-meta") -> AES-256-GCM
 ```
 
-The verifier is 32 bytes, base64url-encoded for storage and transport. The API compares it in
-constant time; it never receives the passphrase or the package key. Anyone who has the verifier
-can open the package without knowing the passphrase, so the value is treated as a secret and is
-never logged.
+The verifier is 32 bytes, base64url-encoded for transport. The API stores only
+`sha256:` followed by the lowercase hex of `SHA-256(decoded verifier)`; the raw verifier is never
+written to the database. Comparisons are constant time. The API never receives the passphrase or
+the package key. Anyone who has the raw verifier can open the package without knowing the
+passphrase, so both the raw value and its stored hash are treated as secrets and never logged.
 
 ## Frame container
 
@@ -167,7 +168,8 @@ key, framed metadata is an integrity error.
 
 ## Unlock proof
 
-A protected package has a verifier; an unprotected package has `unlock_verifier = NULL`.
+A protected package has a stored verifier hash; an unprotected package has
+`unlock_verifier = NULL`.
 
 ```
 GET /api/v1/content/package/{packageId}
@@ -179,8 +181,10 @@ X-Access-Session: <opaque token>          # optional, reuses an existing session
 2. A plain link renders the gate and makes no request until the visitor submits it. An empty
    submission sends no proof; this is how an unprotected package opens without an extra marker in
    the link.
-3. The API loads the package shell, checks expiry, then compares the proof in constant time. A
-   missing or wrong proof returns `401` without reading item metadata or consuming an access.
+3. The API loads the package shell, checks expiry, then hashes the proof and compares it with the
+   stored hash in constant time. A missing or wrong proof returns `401` without reading item
+   metadata or consuming an access. Code-mode creation compares the raw request verifier with the
+   raw `X-Unlock-Proof` before the hash is stored.
 4. After a `200`, the client keeps the key only when the response says `IsProtected`; the server's
    flag decides whether framed bytes are expected. The fragment is removed and the returned access
    session is stored for the package.
@@ -191,7 +195,7 @@ The full open and download sequence, including session claiming and item downloa
 ## Server-visible data
 
 The API can observe the package id, creator, timestamps, expiry, access counters, item count,
-per-item kind and stored size, the verifier and each opaque metadata blob. It also sees the
+per-item kind and stored size, the verifier hash and each opaque metadata blob. It also sees the
 ciphertext length, which reveals the plaintext length within 29 bytes per 4 MiB frame, and the
 metadata blob length, which reveals the name and MIME type length. It cannot read the passphrase,
 the package key, item names, real MIME types or content.

@@ -1,6 +1,6 @@
 import { toBase64Url } from './base64url.ts';
 
-const PASSPHRASE_MIN_LENGTH = 12;
+const PASSPHRASE_MIN_LENGTH = 16;
 
 /**
  * 32 random bytes as URL-safe base64 (43 chars). The wider input keeps a
@@ -17,7 +17,7 @@ export type PassphraseCheck = {
 };
 
 /**
- * Minimum 12 characters plus a rough strength hint for the custom field.
+ * Minimum 16 characters plus a rough strength hint for the custom field.
  * The server never sees the value, so this is a UX guard only.
  */
 export const validatePassphrase = (value: string): PassphraseCheck => {
@@ -28,7 +28,9 @@ export const validatePassphrase = (value: string): PassphraseCheck => {
 
   const characterClasses = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z0-9]/].filter((pattern) => pattern.test(trimmed)).length;
 
-  const score = 1 + (trimmed.length >= 16 ? 1 : 0) + (characterClasses >= 2 ? 1 : 0);
+  // The length bonus must sit above the minimum or every valid passphrase
+  // would start at "ok" and the "weak" label could never be reached.
+  const score = 1 + (trimmed.length >= 20 ? 1 : 0) + (characterClasses >= 2 ? 1 : 0);
   return { valid: true, strength: toStrength(score) };
 };
 

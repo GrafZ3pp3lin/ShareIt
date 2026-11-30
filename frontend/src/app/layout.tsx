@@ -1,7 +1,8 @@
 import type { RouteSectionProps } from '@solidjs/router';
-import { Show } from 'solid-js';
+import { Show, createEffect } from 'solid-js';
 import { useAuth } from '../features/auth/auth-context.tsx';
 import { useI18n } from '../i18n/i18n.tsx';
+import { trackPageView } from '../shared/analytics/analytics.ts';
 import { useTheme } from '../shared/theme/theme-context.tsx';
 import IconLock from '~icons/lucide/lock';
 import IconMoon from '~icons/lucide/moon';
@@ -16,6 +17,13 @@ export function AppLayout(props: AppLayoutProps) {
   const { t } = useI18n();
   const theme = useTheme();
   const isShare = () => props.variant === 'share';
+
+  // One manual pageview per pathname change. The tracker has autoTrack
+  // disabled; share routes are filtered inside trackPageView.
+  createEffect(
+    () => props.location.pathname,
+    (pathname) => trackPageView(pathname)
+  );
 
   return (
     <div class="min-h-screen flex flex-col">

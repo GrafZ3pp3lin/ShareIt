@@ -46,6 +46,12 @@ public sealed class DpopProofValidator(
     TimeProvider timeProvider)
 {
     private const string ReplayCachePrefix = "dpop:jti:";
+    private const int ProofMaxFutureSeconds = 60;
+    private const int MaxJtiLength = 128;
+    private const int ReplayCacheSweepInterval = 64;
+    private const int ReplayCacheCapacity = 10_000;
+
+    private static readonly string[] PrivateJwkMembers = ["d", "p", "q", "dp", "dq", "qi", "oth", "k"];
 
     /// <summary>HttpContext.Items key under which the DPoP error code of a failed validation is carried to the challenge event.</summary>
     public const string DpopErrorItemKey = "DpopError";
@@ -53,6 +59,7 @@ public sealed class DpopProofValidator(
     // jti → expiry. TryAdd/TryUpdate give atomic single-use enforcement, so
     // concurrent requests presenting the same proof cannot both be accepted.
     private readonly ConcurrentDictionary<string, DateTimeOffset> _replayCache = new();
+    private int _acceptedProofsSinceSweep;
 
     public async Task<DpopValidationResult> ValidateAsync(
         string? proof,
@@ -96,21 +103,41 @@ public sealed class DpopProofValidator(
             return DpopValidationResult.Failure("invalid_dpop_proof", "Malformed DPoP proof.");
         }
 
-        if (header.TryGetProperty("typ", out var typ) &&
+        if (header.ValueKind != JsonValueKind.Object || payload.ValueKind != JsonValueKind.Object)
+        {
+            return DpopValidationResult.Failure("invalid_dpop_proof", "Malformed DPoP proof.");
+        }
+
+        // typ is mandatory (RFC 9449 §4.2), not a hint.
+        if (!header.TryGetProperty("typ", out var typ) ||
+            typ.ValueKind != JsonValueKind.String ||
             !string.Equals(typ.GetString(), "dpop+jwt", StringComparison.OrdinalIgnoreCase))
         {
             return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof must be of type dpop+jwt.");
         }
 
-        var alg = header.TryGetProperty("alg", out var algElement) ? algElement.GetString() : null;
-        if (string.IsNullOrEmpty(alg) || alg is "none")
+        var alg = header.TryGetProperty("alg", out var algElement) && algElement.ValueKind == JsonValueKind.String
+            ? algElement.GetString()
+            : null;
+        if (alg is not { } proofAlgorithm || !string.Equals(proofAlgorithm, "ES256", StringComparison.Ordinal))
         {
-            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof must be signed.");
+            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof must use ES256.");
         }
 
-        if (!header.TryGetProperty("jwk", out var jwkElement))
+        if (!header.TryGetProperty("jwk", out var jwkElement) || jwkElement.ValueKind != JsonValueKind.Object)
         {
             return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof must embed its public key.");
+        }
+
+        // A proof key is always public. Reject private/symmetric members
+        // before the JWK parser gets a chance to interpret them.
+        foreach (var member in PrivateJwkMembers)
+        {
+            if (jwkElement.TryGetProperty(member, out _))
+            {
+                return DpopValidationResult.Failure(
+                    "invalid_dpop_proof", "The DPoP proof key must be a public key.");
+            }
         }
 
         JsonWebKey proofKey;
@@ -131,7 +158,7 @@ public sealed class DpopProofValidator(
         }
 
         // Bind proof → key: the signature must verify against the embedded jwk.
-        var signatureResult = await VerifySignatureAsync(proof, proofKey, alg);
+        var signatureResult = await VerifySignatureAsync(proof, proofKey, proofAlgorithm);
         if (!signatureResult.Succeeded)
         {
             return signatureResult;
@@ -167,14 +194,18 @@ public sealed class DpopProofValidator(
 
         var nowOffset = timeProvider.GetUtcNow();
         var now = nowOffset.ToUnixTimeSeconds();
-        if (Math.Abs(now - iat) > settings.Value.ProofMaxAgeSeconds)
+        var maxAge = settings.Value.ProofMaxAgeSeconds;
+        if (iat < now - maxAge || iat > now + ProofMaxFutureSeconds)
         {
             return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof has expired.");
         }
 
-        if (!payload.TryGetProperty("jti", out var jtiElement) || string.IsNullOrEmpty(jtiElement.GetString()))
+        if (!payload.TryGetProperty("jti", out var jtiElement) ||
+            jtiElement.ValueKind != JsonValueKind.String ||
+            jtiElement.GetString() is not { Length: > 0 and <= MaxJtiLength } jti)
         {
-            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof is missing its identifier.");
+            return DpopValidationResult.Failure(
+                "invalid_dpop_proof", $"The DPoP proof identifier must be 1 to {MaxJtiLength} characters.");
         }
 
         // Bind key → token: the proof key must be the key the token was bound to.
@@ -186,12 +217,16 @@ public sealed class DpopProofValidator(
         }
 
         // Single-use enforcement: reject a proof whose jti was already accepted.
-        if (!TryMarkReplay($"{ReplayCachePrefix}{proofJkt}:{jtiElement.GetString()}", nowOffset))
+        if (!TryMarkReplay($"{ReplayCachePrefix}{proofJkt}:{jti}", nowOffset))
         {
-            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof was replayed.");
+            return DpopValidationResult.Failure(
+                "invalid_dpop_proof", "The DPoP proof was replayed or the replay cache is full.");
         }
 
-        SweepExpiredReplayEntries(nowOffset);
+        if (Interlocked.Increment(ref _acceptedProofsSinceSweep) % ReplayCacheSweepInterval == 0)
+        {
+            SweepExpiredReplayEntries(nowOffset);
+        }
 
         return DpopValidationResult.Success();
     }
@@ -225,7 +260,10 @@ public sealed class DpopProofValidator(
     /// </summary>
     private bool TryMarkReplay(string key, DateTimeOffset now)
     {
-        var expires = now.AddSeconds(settings.Value.ProofMaxAgeSeconds * 2);
+        // Remember a proof for at least its full acceptance window: maximum
+        // age plus the future allowance, with one second for the inclusive
+        // boundary.
+        var expires = now.AddSeconds(settings.Value.ProofMaxAgeSeconds + ProofMaxFutureSeconds + 1);
         while (true)
         {
             if (_replayCache.TryGetValue(key, out var existing))
@@ -242,6 +280,19 @@ public sealed class DpopProofValidator(
                 }
 
                 continue;
+            }
+
+            // A replayed key is rejected above regardless of cache fullness.
+            // When the cap is reached, sweep once and fail closed if the
+            // entries have not expired yet. A few concurrent insertions may
+            // briefly exceed the cap.
+            if (_replayCache.Count >= ReplayCacheCapacity)
+            {
+                SweepExpiredReplayEntries(now);
+                if (_replayCache.Count >= ReplayCacheCapacity)
+                {
+                    return false;
+                }
             }
 
             return _replayCache.TryAdd(key, expires);

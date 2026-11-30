@@ -33,6 +33,16 @@ public class PackageCursorTests
     }
 
     [TestMethod]
+    public void TryDecode_RejectsCursorsLongerThanTheAcceptedLengthBeforeDecoding()
+    {
+        var atLimit = new string('A', PackageCursor.MaxEncodedLength);
+        var overLimit = new string('A', PackageCursor.MaxEncodedLength + 1);
+
+        Assert.IsFalse(PackageCursor.TryDecode(atLimit, out _, out _));
+        Assert.IsFalse(PackageCursor.TryDecode(overLimit, out _, out _));
+    }
+
+    [TestMethod]
     public void TryDecode_RejectsTicksOutsideDateTimeRange()
     {
         // A huge tick value used to pass long.TryParse and then throw from the

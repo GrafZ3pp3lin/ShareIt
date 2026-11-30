@@ -64,10 +64,19 @@ export type getUploadLimitsResponse401 = {
   status: 401;
 };
 
+export type getUploadLimitsResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
 export type getUploadLimitsResponseSuccess = getUploadLimitsResponse200 & {
   headers: Headers;
 };
-export type getUploadLimitsResponseError = (getUploadLimitsResponse400 | getUploadLimitsResponse401) & {
+export type getUploadLimitsResponseError = (
+  | getUploadLimitsResponse400
+  | getUploadLimitsResponse401
+  | getUploadLimitsResponse429
+) & {
   headers: Headers;
 };
 
@@ -464,6 +473,11 @@ export type listPackagesResponse401 = {
   status: 401;
 };
 
+export type listPackagesResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
 export type listPackagesResponse500 = {
   data: ProblemDetails;
   status: 500;
@@ -475,6 +489,7 @@ export type listPackagesResponseSuccess = listPackagesResponse200 & {
 export type listPackagesResponseError = (
   | listPackagesResponse400
   | listPackagesResponse401
+  | listPackagesResponse429
   | listPackagesResponse500
 ) & {
   headers: Headers;
@@ -526,6 +541,11 @@ export type deletePackageResponse404 = {
   status: 404;
 };
 
+export type deletePackageResponse429 = {
+  data: ProblemDetails;
+  status: 429;
+};
+
 export type deletePackageResponseSuccess = deletePackageResponse204 & {
   headers: Headers;
 };
@@ -533,6 +553,7 @@ export type deletePackageResponseError = (
   | deletePackageResponse400
   | deletePackageResponse401
   | deletePackageResponse404
+  | deletePackageResponse429
 ) & {
   headers: Headers;
 };

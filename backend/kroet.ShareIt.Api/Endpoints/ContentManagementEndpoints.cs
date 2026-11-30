@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Claims;
+using kroet.ShareIt.Api.Configuration;
 using kroet.ShareIt.Api.Content.Dtos;
 using kroet.ShareIt.Api.Services.Metrics;
 using kroet.ShareIt.Api.Services.Observability;
@@ -8,6 +9,7 @@ using kroet.ShareIt.Api.Storage;
 using kroet.ShareIt.Api.User;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace kroet.ShareIt.Api.Content;
 
@@ -24,9 +26,11 @@ public static class ContentManagementEndpoints
         packageGroup
             .MapGet("", ListPackagesAsync)
             .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Owner)
             .Produces<ContentPackageListResponse>()
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status429TooManyRequests)
             .Produces<ProblemDetails>(StatusCodes.Status500InternalServerError)
             .WithName("ListPackages")
             .WithTags("Content", "Package");
@@ -35,10 +39,12 @@ public static class ContentManagementEndpoints
         packageGroup
             .MapDelete("/{packageId:guid}", DeletePackageAsync)
             .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Owner)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
+            .Produces<ProblemDetails>(StatusCodes.Status429TooManyRequests)
             .WithName("DeletePackage")
             .WithTags("Content", "Package");
 

@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using IPNetwork = System.Net.IPNetwork;
 using Asp.Versioning;
 using kroet.ShareIt.Api;
 using kroet.ShareIt.Api.Authentication;
@@ -9,6 +10,7 @@ using kroet.ShareIt.Api.Services.Cleanup;
 using kroet.ShareIt.Api.Services.Health;
 using kroet.ShareIt.Api.Services.Metrics;
 using kroet.ShareIt.Api.Services.Observability;
+using kroet.ShareIt.Api.Services.RequestLimits;
 using kroet.ShareIt.Api.Services.Storage;
 using kroet.ShareIt.Api.Storage.Extensions;
 using Microsoft.AspNetCore.Authentication;
@@ -53,14 +55,42 @@ try
     // The API runs behind Traefik, which terminates TLS. Without this, Kestrel
     // sees http as the request scheme/host — which breaks DPoP's htu
     // comparison (RFC 9449: the proof binds scheme, authority and path).
+    // Production accepts forwarded headers only from the configured CIDRs;
+    // TrustAll exists for local tooling and integration tests.
+    var forwardedHeadersSettings = configuration.GetSection(ForwardedHeadersSettings.SectionName)
+                                      .Get<ForwardedHeadersSettings>() ?? new ForwardedHeadersSettings();
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders =
             ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-        // Traefik is the only entrypoint (docker/private network), so trust it
-        // regardless of its address.
+        options.ForwardLimit = 1;
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
+
+        if (forwardedHeadersSettings.TrustAll)
+        {
+            return;
+        }
+
+        if (forwardedHeadersSettings.KnownNetworks.Length == 0)
+        {
+            // The middleware treats empty proxy/network lists as "no check".
+            // Keep an unreachable sentinel so an unconfigured non-production
+            // run fails closed too; Production rejects this configuration.
+            options.KnownProxies.Add(System.Net.IPAddress.Parse("255.255.255.255"));
+            options.KnownProxies.Add(System.Net.IPAddress.Parse("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"));
+        }
+
+        foreach (var network in forwardedHeadersSettings.KnownNetworks)
+        {
+            if (!IPNetwork.TryParse(network, out var parsed))
+            {
+                throw new InvalidOperationException(
+                    $"ForwardedHeaders:KnownNetworks contains an invalid CIDR range: '{network}'.");
+            }
+
+            options.KnownIPNetworks.Add(parsed);
+        }
     });
 
     // Upload size limits (also enforced per-file in the content endpoints)
@@ -69,10 +99,10 @@ try
         .ValidateWithFluentValidator<UploadSettings, UploadSettingsValidator>()
         .ValidateOnStart();
 
-    // Rate limiting for package reads: partitioned on (package id, remote IP),
-    // so unlocking counts towards the same budget as failed attempts.
-    // Downloads are limited per remote IP: the package id is client-supplied
-    // and would create unbounded limiter partitions.
+    // Rate limiting is partitioned on the remote IP only. Package reads share
+    // one budget across ids so random-id probing and failed unlocks cannot mint
+    // fresh partitions; metadata, owner, download and upload policies follow
+    // the same rule.
     builder.Services.AddOptions<RateLimitSettings>()
         .BindConfiguration(RateLimitSettings.SectionName)
         .ValidateWithFluentValidator<RateLimitSettings, RateLimitSettingsValidator>()
@@ -85,15 +115,42 @@ try
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.AddPolicy(RateLimitPolicies.PackageRead, httpContext =>
         {
-            var packageId = httpContext.GetRouteValue("packageId")?.ToString() ?? "unknown";
             var remoteIp = RemoteIpKey.From(httpContext.Connection.RemoteIpAddress);
 
             return RateLimitPartition.GetFixedWindowLimiter(
-                $"{packageId}|{remoteIp}",
+                remoteIp,
                 _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = rateLimitSettings.PackageReadPermitLimit,
                     Window = TimeSpan.FromMinutes(rateLimitSettings.PackageReadWindowMinutes),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        });
+        options.AddPolicy(RateLimitPolicies.Metadata, httpContext =>
+        {
+            var remoteIp = RemoteIpKey.From(httpContext.Connection.RemoteIpAddress);
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                remoteIp,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = rateLimitSettings.MetadataPermitLimit,
+                    Window = TimeSpan.FromMinutes(rateLimitSettings.MetadataWindowMinutes),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        });
+        options.AddPolicy(RateLimitPolicies.Owner, httpContext =>
+        {
+            var remoteIp = RemoteIpKey.From(httpContext.Connection.RemoteIpAddress);
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                remoteIp,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = rateLimitSettings.OwnerPermitLimit,
+                    Window = TimeSpan.FromMinutes(rateLimitSettings.OwnerWindowMinutes),
                     QueueLimit = 0,
                     AutoReplenishment = true
                 });
@@ -165,6 +222,7 @@ try
     var maxRequestBodySizeBytes = uploadSettings.MaxRequestBodySizeMb * 1024L * 1024L;
     builder.WebHost.ConfigureKestrel(options =>
     {
+        options.AddServerHeader = false;
         options.Limits.MaxRequestBodySize = maxRequestBodySizeBytes;
     });
 
@@ -218,7 +276,10 @@ try
     {
         // Local Keycloak twins run on plain http; every real deployment keeps the default.
         var requireHttpsMetadata = configuration.GetValue("Auth:RequireHttpsMetadata", true);
-        builder.Services.AddOptions<DpopSettings>().BindConfiguration(DpopSettings.SectionName);
+        builder.Services.AddOptions<DpopSettings>()
+            .BindConfiguration(DpopSettings.SectionName)
+            .ValidateWithFluentValidator<DpopSettings, DpopSettingsValidator>()
+            .ValidateOnStart();
         builder.Services.AddSingleton<DpopProofValidator>();
         builder.Services.AddAuthentication().AddJwtBearer(options =>
         {
@@ -231,9 +292,15 @@ try
             // The SPA uses authorization-code + PKCE; access tokens carry the
             // client id as audience. Audience validation is enforced as soon as
             // an explicit API audience is configured (Auth:Audience).
+            // Security policy constants, not deployment knobs: issuer tokens
+            // must be RS256, expire and be accepted with at most a 60-second
+            // clock skew. Authority, audience, hosts and origins stay config.
             options.TokenValidationParameters = new TokenValidationParameters
             {
-                ValidateAudience = !string.IsNullOrEmpty(authAudience)
+                ValidateAudience = !string.IsNullOrEmpty(authAudience),
+                ValidAlgorithms = ["RS256"],
+                ClockSkew = TimeSpan.FromMinutes(1),
+                RequireExpirationTime = true
             };
             options.Events = new JwtBearerEvents
             {
@@ -343,6 +410,11 @@ try
 
     app = builder.Build();
 
+    // Fail closed before storage initialization or serving: production must
+    // not boot with incomplete auth, wildcard host/CORS settings, or a
+    // trust-all proxy configuration.
+    ProductionConfigurationValidator.Validate(configuration, app.Environment);
+
     if (!string.IsNullOrEmpty(authAuthority) && string.IsNullOrEmpty(authAudience))
     {
         app.Logger.LogWarning(
@@ -388,10 +460,17 @@ try
         }
     });
 
+    // Every /api response defaults to no-store, including problem responses.
+    app.UseApiCachePolicy();
+
     // Must come after UseCors so problem responses still carry CORS headers.
     app.UseExceptionHandler();
 
     app.UseRateLimiter();
+
+    // Runs after routing (the endpoint name is available) and before endpoint
+    // execution, so oversized JSON bodies never reach model binding.
+    app.UseMiddleware<RequestBodyLimitMiddleware>();
 
     // Registered explicitly so the pipeline order is the one below: the
     // WebApplication auto-added authentication middleware would run before

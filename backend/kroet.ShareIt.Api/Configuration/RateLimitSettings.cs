@@ -3,24 +3,52 @@ using FluentValidation;
 namespace kroet.ShareIt.Api.Configuration;
 
 /// <summary>
-/// Rate limits for reading a package link, resolving a short code and
-/// downloading content. Package reads are partitioned on (package id, remote
-/// IP); downloads and short-code lookups are partitioned on remote IP only,
-/// which bounds limiter cardinality.
+/// Rate limits for reading a package link, resolving a short code, reading
+/// upload limits, owner list/delete requests, downloads and uploads. Every
+/// policy is partitioned on the remote IP only (IPv6 by /64), which bounds
+/// limiter cardinality; the package id must never become a partition key.
 /// </summary>
 public sealed class RateLimitSettings : ISettings
 {
     /// <summary>
-    /// Requests allowed per (package id, remote IP) window.
+    /// Package reads allowed per remote IP window. Successful unlocks and
+    /// failed proof attempts share this budget.
     /// Default: 20.
     /// </summary>
     public int PackageReadPermitLimit { get; set; } = 20;
 
     /// <summary>
-    /// Length of the sliding window in minutes.
+    /// Length of the package-read window in minutes.
     /// Default: 15.
     /// </summary>
     public int PackageReadWindowMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// Upload-limit reads allowed per remote IP window.
+    /// Default: 60.
+    /// </summary>
+    public int MetadataPermitLimit { get; set; } = 60;
+
+    /// <summary>
+    /// Length of the upload-limits metadata window in minutes.
+    /// Default: 15.
+    /// </summary>
+    public int MetadataWindowMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// Owner list/delete requests allowed per remote IP window. The policy is
+    /// keyed by IP only because the rate limiter runs before authentication;
+    /// per-user partitions would let a self-registered attacker mint fresh
+    /// budgets.
+    /// Default: 60.
+    /// </summary>
+    public int OwnerPermitLimit { get; set; } = 60;
+
+    /// <summary>
+    /// Length of the owner list/delete window in minutes.
+    /// Default: 1.
+    /// </summary>
+    public int OwnerWindowMinutes { get; set; } = 1;
 
     /// <summary>
     /// Number of short-code lookups allowed per remote IP window.
@@ -70,9 +98,21 @@ public sealed class RateLimitSettings : ISettings
 public static class RateLimitPolicies
 {
     /// <summary>
-    /// Limits reads of a package link, partitioned on (package id, remote IP).
+    /// Limits reads of a package link, partitioned on remote IP.
     /// </summary>
     public const string PackageRead = "package-read";
+
+    /// <summary>
+    /// Limits reads of the upload limits metadata endpoint, partitioned on
+    /// remote IP.
+    /// </summary>
+    public const string Metadata = "metadata";
+
+    /// <summary>
+    /// Limits the authenticated owner list and delete endpoints, partitioned
+    /// on remote IP so different accounts from one address share the budget.
+    /// </summary>
+    public const string Owner = "owner";
 
     /// <summary>
     /// Limits short-code lookups, partitioned on remote IP only.
@@ -97,6 +137,14 @@ public sealed class RateLimitSettingsValidator : AbstractValidator<RateLimitSett
         RuleFor(x => x.PackageReadPermitLimit).GreaterThan(0);
 
         RuleFor(x => x.PackageReadWindowMinutes).GreaterThan(0);
+
+        RuleFor(x => x.MetadataPermitLimit).GreaterThan(0);
+
+        RuleFor(x => x.MetadataWindowMinutes).GreaterThan(0);
+
+        RuleFor(x => x.OwnerPermitLimit).GreaterThan(0);
+
+        RuleFor(x => x.OwnerWindowMinutes).GreaterThan(0);
 
         RuleFor(x => x.ShortCodeLookupPermitLimit).GreaterThan(0);
 

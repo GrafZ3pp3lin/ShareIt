@@ -34,6 +34,7 @@ public sealed class S3BlobStorageHandler : IBlobStorageHandler, IDisposable
 
     private readonly AmazonS3Client _s3Client;
     private readonly string _bucketName;
+    private readonly bool _createBucket;
     private readonly ILogger<S3BlobStorageHandler> _logger;
 
     /// <summary>
@@ -45,6 +46,7 @@ public sealed class S3BlobStorageHandler : IBlobStorageHandler, IDisposable
     {
         _logger = logger;
         _bucketName = settings.Value.BucketName;
+        _createBucket = settings.Value.CreateBucket;
 
         var credentials = new BasicAWSCredentials(
             settings.Value.AccessKeyId,
@@ -64,7 +66,9 @@ public sealed class S3BlobStorageHandler : IBlobStorageHandler, IDisposable
 
     /// <inheritdoc />
     public Task InitializeAsync(CancellationToken cancellationToken = default)
-        => EnsureBucketExistsAsync(cancellationToken);
+        => _createBucket
+            ? EnsureBucketExistsAsync(cancellationToken)
+            : Task.CompletedTask;
 
     /// <inheritdoc />
     public async Task<string> UploadAsync(

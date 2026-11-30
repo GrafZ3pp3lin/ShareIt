@@ -33,6 +33,15 @@ public class S3BlobStorageSettings : ISettings
     /// </summary>
     public string BucketName { get; set; } = "content-files";
 
+    /// <summary>
+    /// Create the bucket at startup when it does not exist. Development and
+    /// Testing keep this enabled for convenience; Production pre-creates the
+    /// private bucket and removes <c>s3:CreateBucket</c> from the application
+    /// credential.
+    /// Default: true in appsettings.json; false in appsettings.Production.json.
+    /// </summary>
+    public bool CreateBucket { get; set; } = true;
+
     public static string SectionName => "BlobStorage:S3";
 }
 

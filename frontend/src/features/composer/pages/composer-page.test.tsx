@@ -311,13 +311,13 @@ describe('<ComposerPage />', () => {
     fireEvent.input(screen.getByPlaceholderText('paste or type your text'), { target: { value: 'hello' } });
     flush();
 
-    expect(screen.getByText('Use at least 12 characters.')).toBeInTheDocument();
+    expect(screen.getByText('Use at least 16 characters.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create link' })).toBeDisabled();
 
     fireEvent.input(screen.getByLabelText('custom passphrase'), { target: { value: 'long enough passphrase' } });
     flush();
 
-    expect(screen.queryByText('Use at least 12 characters.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Use at least 16 characters.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create link' })).toBeEnabled();
   });
 

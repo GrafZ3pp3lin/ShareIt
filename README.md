@@ -23,7 +23,7 @@ caller in the same change rather than keeping a migration or deprecation path ar
 - **Client-side encryption by default.** One generated passphrase per package (switch it off for a
   plain link). Content, filenames and MIME types
   are sealed with WebCrypto (AES-256-GCM, PBKDF2-derived key); the API only ever stores and serves
-  opaque bytes and an unlock verifier.
+  opaque bytes and a hash of the unlock verifier.
 - **Expiring access sessions.** Opening a package returns a short-lived, package-wide session used
   for re-fetches and downloads. It is kept in `sessionStorage`, never in a URL.
 
@@ -92,6 +92,9 @@ cd frontend && pnpm verify
 - **API:** `backend/kroet.ShareIt.Api/appsettings.json` (upload limits, rate limits, access session
   lifetime, auth, cleanup) plus standard environment variable overrides. OpenTelemetry is
   configured through the usual `OTEL_EXPORTER_OTLP_*` variables.
+- **Production fail-closed:** startup rejects missing `Auth:Authority`/`Auth:Audience`, disabled
+  HTTPS metadata or DPoP, wildcard `AllowedHosts`/CORS origins, and an untrusted forwarded-header
+  setup. See [`docs/security.md`](docs/security.md).
 - **CORS:** Production fails closed when no origins are configured. Set `Cors:AllowedOrigins`
   (for example `Cors__AllowedOrigins__0=https://app.example`) in any deployment where the SPA and
   API are not served from the same origin.
@@ -106,6 +109,7 @@ cd frontend && pnpm verify
 | [`docs/upload-download.md`](docs/upload-download.md) | Package lifecycle, endpoints, identity, limits and error behavior |
 | [`docs/crypto.md`](docs/crypto.md) | Key schedule, sealed frame format, metadata and unlock proof |
 | [`docs/observability.md`](docs/observability.md) | OTLP setup, metrics, traces and logs |
+| [`docs/security.md`](docs/security.md) | Production invariants, response headers and smoke checks |
 | [`frontend/docs/runtime-config.md`](frontend/docs/runtime-config.md) | Runtime configuration and deployment pattern |
 | [`backend/kroet.ShareIt.AuthTwin/README.md`](backend/kroet.ShareIt.AuthTwin/README.md) | Development auth twin and its control plane |
 

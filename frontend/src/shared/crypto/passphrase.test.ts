@@ -12,13 +12,13 @@ describe('generatePassphrase', () => {
 });
 
 describe('validatePassphrase', () => {
-  it('rejects values shorter than 12 characters', () => {
+  it('rejects values shorter than 16 characters', () => {
     expect(validatePassphrase('short')).toEqual({ valid: false, strength: 0 });
-    expect(validatePassphrase('12345678901')).toEqual({ valid: false, strength: 0 });
+    expect(validatePassphrase('123456789012345')).toEqual({ valid: false, strength: 0 });
   });
 
-  it('accepts 12 characters as a weak passphrase', () => {
-    expect(validatePassphrase('abcdefghijkl')).toEqual({ valid: true, strength: 1 });
+  it('accepts 16 characters as a weak passphrase', () => {
+    expect(validatePassphrase('abcdefghijklmnop')).toEqual({ valid: true, strength: 1 });
   });
 
   it('raises the strength for longer and more varied passphrases', () => {

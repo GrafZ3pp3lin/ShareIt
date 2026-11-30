@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -5,6 +7,7 @@ using kroet.ShareIt.Api.Authentication;
 using kroet.ShareIt.Api.Configuration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Tokens;
 
 namespace kroet.ShareIt.Api.Test.Authentication;
@@ -19,10 +22,12 @@ public sealed class DpopProofValidatorTests
     private const string AccessToken = "test-access-token";
     private const string TargetUri = "https://api.example.test/api/v1/content/package/1/upload";
 
-    private static DpopProofValidator CreateValidator(DpopSettings? settings = null) =>
+    private static DpopProofValidator CreateValidator(
+        DpopSettings? settings = null,
+        TimeProvider? timeProvider = null) =>
         new(
             Options.Create(settings ?? new DpopSettings()),
-            TimeProvider.System);
+            timeProvider ?? TimeProvider.System);
 
     private static HttpRequest CreateRequest(string method = "POST") =>
         new DefaultHttpContext
@@ -67,7 +72,6 @@ public sealed class DpopProofValidatorTests
         string alg = "ES256",
         string typ = "dpop+jwt")
     {
-        static string encode(object value) => Base64UrlEncoder.Encode(JsonSerializer.SerializeToUtf8Bytes(value));
         // Real DPoP proofs embed the public key as a JWK object (not a string).
         var header = new Dictionary<string, object>
         {
@@ -75,6 +79,15 @@ public sealed class DpopProofValidatorTests
             ["typ"] = typ,
             ["jwk"] = JsonSerializer.Deserialize<JsonElement>(publicJwkJson)
         };
+        return BuildProofWithHeader(key, header, payload);
+    }
+
+    private static string BuildProofWithHeader(
+        ECDsa key,
+        Dictionary<string, object> header,
+        object payload)
+    {
+        static string encode(object value) => Base64UrlEncoder.Encode(JsonSerializer.SerializeToUtf8Bytes(value));
         var signingInput = $"{encode(header)}.{encode(payload)}";
         var signature = Base64UrlEncoder.Encode(
             key.SignData(Encoding.UTF8.GetBytes(signingInput), HashAlgorithmName.SHA256));
@@ -355,4 +368,223 @@ public sealed class DpopProofValidatorTests
         Assert.AreEqual("missing_dpop_proof", withoutProof.ErrorCode);
         Assert.IsTrue(withProof.Succeeded, withProof.ErrorDescription);
     }
+
+    [TestMethod]
+    public async Task RejectsAProofWithoutTyp()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var header = new Dictionary<string, object>
+        {
+            ["alg"] = "ES256",
+            ["jwk"] = JsonSerializer.Deserialize<JsonElement>(jwk)
+        };
+
+        var result = await ValidateAsync(
+            CreateValidator(), BuildProofWithHeader(key, header, BuildPayload()), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    [DataRow("JWT")]
+    [DataRow("")]
+    public async Task RejectsAnIncorrectTyp(string typ)
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+
+        var result = await ValidateAsync(
+            CreateValidator(), BuildProof(key, jwk, BuildPayload(), typ: typ), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    public async Task RejectsAProofKeyWithPrivateMembers()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var parameters = key.ExportParameters(includePrivateParameters: true);
+        var privateJwk = JsonSerializer.Serialize(new
+        {
+            kty = "EC",
+            crv = "P-256",
+            x = Base64UrlEncoder.Encode(parameters.Q.X),
+            y = Base64UrlEncoder.Encode(parameters.Q.Y),
+            d = Base64UrlEncoder.Encode(parameters.D)
+        });
+        var header = new Dictionary<string, object>
+        {
+            ["alg"] = "ES256",
+            ["typ"] = "dpop+jwt",
+            ["jwk"] = JsonSerializer.Deserialize<JsonElement>(privateJwk)
+        };
+
+        var result = await ValidateAsync(
+            CreateValidator(), BuildProofWithHeader(key, header, BuildPayload()), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    [DataRow("RS256")]
+    [DataRow("ES384")]
+    [DataRow("none")]
+    public async Task RejectsAProofWithAnotherAlgorithm(string alg)
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+
+        var result = await ValidateAsync(
+            CreateValidator(), BuildProof(key, jwk, BuildPayload(), alg: alg), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    public async Task RejectsAProofMoreThanSixtySecondsInTheFuture()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var validator = CreateValidator(timeProvider: fakeTime);
+
+        var result = await ValidateAsync(
+            validator,
+            BuildProof(key, jwk, BuildPayload(iat: fakeTime.GetUtcNow().ToUnixTimeSeconds() + 61)),
+            CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    public async Task AcceptsAProofWithinTheFutureAllowance()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var validator = CreateValidator(timeProvider: fakeTime);
+
+        var result = await ValidateAsync(
+            validator,
+            BuildProof(key, jwk, BuildPayload(iat: fakeTime.GetUtcNow().ToUnixTimeSeconds() + 60)),
+            CnfClaim(jkt));
+
+        Assert.IsTrue(result.Succeeded, result.ErrorDescription);
+    }
+
+    [TestMethod]
+    public async Task RejectsAnOverlongJti()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+
+        var result = await ValidateAsync(
+            CreateValidator(), BuildProof(key, jwk, BuildPayload(jti: new string('a', 129))), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    public async Task AcceptsTheSameJtiAfterTheReplayEntryHasExpired()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var validator = CreateValidator(new DpopSettings { ProofMaxAgeSeconds = 300 }, fakeTime);
+        var payload = BuildPayload(jti: "expiring-jti", iat: fakeTime.GetUtcNow().ToUnixTimeSeconds());
+        var proof = BuildProof(key, jwk, payload);
+
+        var first = await ValidateAsync(validator, proof, CnfClaim(jkt));
+        Assert.IsTrue(first.Succeeded, first.ErrorDescription);
+
+        // Still inside the remembered window (max age + future allowance + 1 s).
+        fakeTime.Advance(TimeSpan.FromSeconds(300));
+        var replay = await ValidateAsync(validator, proof, CnfClaim(jkt));
+        Assert.IsFalse(replay.Succeeded);
+
+        // Acceptance time + max age + future allowance + one second has passed.
+        fakeTime.Advance(TimeSpan.FromSeconds(62));
+        var afterExpiry = await ValidateAsync(
+            validator,
+            BuildProof(key, jwk, BuildPayload(jti: "expiring-jti", iat: fakeTime.GetUtcNow().ToUnixTimeSeconds())),
+            CnfClaim(jkt));
+        Assert.IsTrue(afterExpiry.Succeeded, afterExpiry.ErrorDescription);
+    }
+
+    [TestMethod]
+    public async Task SweepsExpiredReplayEntriesEverySixtyFourAcceptedProofs()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var validator = CreateValidator(new DpopSettings { ProofMaxAgeSeconds = 300 }, fakeTime);
+        var cache = ReplayCache(validator);
+        cache["expired-entry"] = fakeTime.GetUtcNow().AddSeconds(-1);
+
+        for (var i = 0; i < 63; i++)
+        {
+            var iat = fakeTime.GetUtcNow().ToUnixTimeSeconds();
+            var result = await ValidateAsync(
+                validator,
+                BuildProof(key, jwk, BuildPayload(jti: $"sweep-{i}", iat: iat)),
+                CnfClaim(jkt));
+            Assert.IsTrue(result.Succeeded, result.ErrorDescription);
+        }
+
+        Assert.IsTrue(cache.ContainsKey("expired-entry"), "The sweep must not run on every request.");
+
+        var last = await ValidateAsync(
+            validator,
+            BuildProof(key, jwk, BuildPayload(
+                jti: "sweep-63",
+                iat: fakeTime.GetUtcNow().ToUnixTimeSeconds())),
+            CnfClaim(jkt));
+
+        Assert.IsTrue(last.Succeeded, last.ErrorDescription);
+        Assert.IsFalse(cache.ContainsKey("expired-entry"));
+    }
+
+    [TestMethod]
+    public async Task RejectsNewProofsWhenTheReplayCacheRemainsFull()
+    {
+        var (key, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var validator = CreateValidator(new DpopSettings { ProofMaxAgeSeconds = 300 }, fakeTime);
+        var cache = ReplayCache(validator);
+        for (var i = 0; i < 10_000; i++)
+        {
+            cache[$"future-{i}"] = fakeTime.GetUtcNow().AddHours(1);
+        }
+
+        var result = await ValidateAsync(
+            validator,
+            BuildProof(key, jwk, BuildPayload(
+                jti: "new-proof-with-full-cache",
+                iat: fakeTime.GetUtcNow().ToUnixTimeSeconds())),
+            CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("invalid_dpop_proof", result.ErrorCode);
+    }
+
+    [TestMethod]
+    public void DpopSettingsValidator_RequiresAPositiveProofAge()
+    {
+        Assert.IsFalse(new DpopSettingsValidator().Validate(new DpopSettings { ProofMaxAgeSeconds = 0 }).IsValid);
+        Assert.IsTrue(new DpopSettingsValidator().Validate(new DpopSettings { ProofMaxAgeSeconds = 300 }).IsValid);
+    }
+
+    private static ConcurrentDictionary<string, DateTimeOffset> ReplayCache(DpopProofValidator validator)
+        => (ConcurrentDictionary<string, DateTimeOffset>)typeof(DpopProofValidator)
+            .GetField("_replayCache", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(validator)!;
 }

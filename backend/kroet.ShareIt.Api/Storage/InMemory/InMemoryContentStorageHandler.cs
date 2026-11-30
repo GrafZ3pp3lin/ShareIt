@@ -175,6 +175,14 @@ public class InMemoryContentStorageHandler : IContentStorageHandler
         }
     }
 
+    public Task<long> GetTotalContentBytesAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_contents.Sum(content => content.Size));
+        }
+    }
+
     public Task<ContentModel?> GetContentAsync(Guid contentId, CancellationToken cancellationToken = default)
     {
         lock (_lock)

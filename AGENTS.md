@@ -61,8 +61,9 @@
   a download 401 or package-gone response. See `frontend/AGENTS.md`.
 - Client-side encryption is on by default: one generated passphrase per package, a salt derived from the package id,
   the `SIE3` frame container (4 MiB frames, deterministic per-item sealing) and per-item framed `meta`;
-  the API only ever sees opaque bytes and the `X-Unlock-Proof` verifier. See `frontend/AGENTS.md`,
-  `docs/crypto.md` and `docs/upload-download.md`.
+  the API only ever sees opaque bytes and a hash of the `X-Unlock-Proof` verifier. Custom
+  passphrases require 16 characters. See `frontend/AGENTS.md`, `docs/crypto.md` and
+  `docs/upload-download.md`.
 - Security headers, including the `Content-Security-Policy`, are set by Traefik
   not by the image's nginx. Keep inline `<script>`/`<style>` out of `index.html` — anything that must run
   before first paint goes in `public/` (see `public/theme.js`) — so the policy stays a static string.
@@ -75,6 +76,15 @@
   lookup budget. Lookup and allocation outcomes are emitted as bounded metrics. Keep those labels
   free of locators and package IDs. The server stores only the three-character locator; the client
   secret of the six-character user code never reaches the API.
+- Package reads, upload-limit reads, owner list/delete, short-code lookups, uploads and downloads
+  are all partitioned on the remote IP only. Package ids must never become limiter labels/keys.
+  JSON create/resolve bodies are capped at 16 KiB/1 KiB before model binding; every `/api` response
+  defaults to `Cache-Control: no-store`.
+- Production startup validates auth, exact hosts/origins and forwarded-header trust, and rejects
+  unsafe configuration. `UploadSettings:StorageQuotaMb` is a best-effort logical quota checked
+  before streaming an upload; concurrent overshoot is accepted and covered by disk headroom.
+- Stored unlock verifiers are `sha256:<64-lowercase-hex>`; raw proofs are accepted only at the API
+  boundary and for the code-mode creation pre-check. DPoP accepts public ES256 proofs only.
 - The AppHost's Aspire package versions live in the `#:package` directives at the top of `apphost.cs`; keep them in lockstep and check them with `dotnet list apphost.cs package --outdated` from the repo root.
 - `kroet.ShareIt.Api/Dockerfile` copies `Directory.Packages.props` before `dotnet restore`; add any new central build file to that restore layer too.
 - Endpoint integration tests boot the real API with `WebApplicationFactory<Program>` (`kroet.ShareIt.Api.IntegrationTest/Endpoints/`) against the real PostgreSQL and RustFS containers. They share those containers, reset the database per test, and use a unique S3 bucket per test; authentication is provided by the `X-Test-User` header (see `Infrastructure/ShareItApiTestBase.cs`).

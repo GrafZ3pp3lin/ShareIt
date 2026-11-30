@@ -18,6 +18,15 @@ namespace kroet.ShareIt.Api.IntegrationTest.Endpoints;
 public sealed class ContentEndpointValidationTests : ShareItApiTestBase
 {
     [TestMethod]
+    public async Task GetPackage_ForUnknownPackage_DefaultsToNoStore()
+    {
+        var response = await GetPackageAsync(Guid.NewGuid());
+
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.AreEqual("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [TestMethod]
     public async Task UploadContent_WithEmptyBody_Returns400()
     {
         var packageId = await CreatePackageAsync();
@@ -81,6 +90,16 @@ public sealed class ContentEndpointValidationTests : ShareItApiTestBase
         Assert.AreEqual(HttpStatusCode.Gone, response.StatusCode);
         var problem = await ReadProblemAsync(response);
         Assert.AreEqual("Package expired", problem.Title);
+    }
+
+    [TestMethod]
+    public async Task CreatePackage_WithOversizedVerifier_Returns400Not413()
+    {
+        var response = await SendCreatePackageAsync(PackageRequest(unlockVerifier: new string('A', 1000)));
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await ReadProblemAsync(response);
+        Assert.AreEqual("Invalid unlock verifier", problem.Title);
     }
 
     [TestMethod]

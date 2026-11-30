@@ -12,6 +12,13 @@ namespace kroet.ShareIt.Api.Storage;
 public static class PackageCursor
 {
     /// <summary>
+    /// The largest accepted cursor text. Any valid value is far shorter;
+    /// rejecting longer input avoids allocating a decode buffer for a value
+    /// that cannot decode into a position anyway.
+    /// </summary>
+    public const int MaxEncodedLength = 128;
+
+    /// <summary>
     /// Encodes a row position into a cursor string.
     /// </summary>
     public static string Encode(DateTimeOffset createdAt, Guid id)
@@ -28,7 +35,7 @@ public static class PackageCursor
         createdAt = default;
         id = default;
 
-        if (string.IsNullOrWhiteSpace(cursor))
+        if (string.IsNullOrWhiteSpace(cursor) || cursor.Length > MaxEncodedLength)
         {
             return false;
         }

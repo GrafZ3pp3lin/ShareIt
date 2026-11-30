@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS content_packages (
     failed_unlock_attempts INT NOT NULL DEFAULT 0,
     last_access_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ NOT NULL,
+    -- SHA-256 hash of the 32-byte unlock verifier: "sha256:" plus lowercase
+    -- hex. Raw verifiers are never stored.
     unlock_verifier TEXT,
     CONSTRAINT uq_packages_short_code UNIQUE (short_code),
     CONSTRAINT chk_short_code CHECK (short_code ~ '^[2-9A-HJ-KM-NP-Z]{3}$'),

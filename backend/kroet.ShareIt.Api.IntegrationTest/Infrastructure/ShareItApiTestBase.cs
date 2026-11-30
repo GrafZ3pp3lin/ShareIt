@@ -464,6 +464,19 @@ public abstract class ShareItApiTestBase
         return (packageCount, contentCount);
     }
 
+    /// <summary>
+    /// Reads the stored unlock verifier for a package directly from Postgres.
+    /// </summary>
+    protected static async Task<string?> GetStoredUnlockVerifierAsync(Guid packageId)
+    {
+        await using var connection = new NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+
+        return await connection.ExecuteScalarAsync<string?>(
+            "SELECT unlock_verifier FROM content_packages WHERE id = @PackageId",
+            new { PackageId = packageId });
+    }
+
     protected static void AddIdentity(HttpRequestMessage request, Guid? userId)
     {
         if (userId.HasValue)

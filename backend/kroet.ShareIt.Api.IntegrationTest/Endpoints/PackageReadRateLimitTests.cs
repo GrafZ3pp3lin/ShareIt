@@ -4,9 +4,10 @@ using kroet.ShareIt.Api.IntegrationTest.Infrastructure;
 namespace kroet.ShareIt.Api.IntegrationTest.Endpoints;
 
 /// <summary>
-/// GET /package/{id} is limited per (package id, remote IP). Successful
-/// unlocks and failed attempts share the same budget: a link is meant to be
-/// opened once, and guessing a passphrase must not be free.
+/// GET /package/{id} is limited per remote IP. Successful unlocks, failed
+/// attempts and random package-id guesses share the same budget: a link is
+/// meant to be opened once, and guessing a passphrase or probing ids must not
+/// be free.
 /// </summary>
 [TestClass]
 public sealed class PackageReadRateLimitTests : ShareItApiTestBase
@@ -36,6 +37,20 @@ public sealed class PackageReadRateLimitTests : ShareItApiTestBase
         Assert.AreEqual("no-store", limited.Headers.CacheControl?.ToString());
         var problem = await ReadProblemAsync(limited);
         Assert.AreEqual("Too many requests", problem.Title);
+    }
+
+    [TestMethod]
+    public async Task GetPackage_RandomNonexistentIdsShareOnePerIpBudget()
+    {
+        var first = await GetPackageAsync(Guid.NewGuid());
+        var second = await GetPackageAsync(Guid.NewGuid());
+        Assert.AreEqual(HttpStatusCode.NotFound, first.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, second.StatusCode);
+
+        var limited = await GetPackageAsync(Guid.NewGuid());
+
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.IsNotNull(limited.Headers.RetryAfter);
     }
 
     [TestMethod]

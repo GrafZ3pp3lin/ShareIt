@@ -107,6 +107,10 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Supply-chain metadata: a signed-free SBOM and maximum build
+          # provenance. Deployment still uses exact release tags.
+          sbom: true
+          provenance: mode=max
           build-args: |
             VERSION=${{ needs.version-and-release.outputs.version }}
           cache-from: type=gha

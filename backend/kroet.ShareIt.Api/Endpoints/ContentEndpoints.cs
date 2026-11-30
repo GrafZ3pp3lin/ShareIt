@@ -44,9 +44,11 @@ public static class ContentEndpoints
         // Upload limits endpoint (placed before the parameterized routes)
         packageGroup
             .MapGet("/limits", GetUploadLimits)
+            .RequireRateLimiting(RateLimitPolicies.Metadata)
             .Produces<UploadLimitsResponse>()
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status429TooManyRequests)
             .WithName("GetUploadLimits")
             .WithTags("Content", "Package");
 
@@ -279,7 +281,7 @@ public static class ContentEndpoints
                     "Code-mode packages must be encrypted and carry an UnlockVerifier.");
             }
 
-            if (!UnlockProof.Matches(request.UnlockVerifier, unlockProof))
+            if (!UnlockProof.MatchesRaw(request.UnlockVerifier, unlockProof))
             {
                 return BadRequestProblem(
                     "Unlock proof required",
@@ -367,7 +369,11 @@ public static class ContentEndpoints
             UploadTokenHash = OpaqueToken.Hash(mintedUploadToken),
             MaxAccessCount = maxAccessCount,
             ExpiresAt = expiresAt,
-            UnlockVerifier = request.UnlockVerifier
+            // Only the hash is persisted; raw proofs are accepted at the API
+            // boundary but never stored.
+            UnlockVerifier = request.UnlockVerifier is null
+                ? null
+                : UnlockProof.Hash(request.UnlockVerifier)
         };
 
         try
@@ -645,6 +651,22 @@ public static class ContentEndpoints
                 Title = "Too many items",
                 Detail = $"This package can contain at most {settings.MaxItemsPerPackage} items.",
                 Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        // Best-effort logical quota: reject before streaming. Concurrent
+        // uploads may overshoot it; disk headroom and cleanup remain the
+        // backstop.
+        var storageQuotaBytes = settings.StorageQuotaMb * 1024L * 1024L;
+        var liveContentBytes = await contentStorageHandler.GetTotalContentBytesAsync(cancellationToken);
+        if (liveContentBytes + itemSize.Value > storageQuotaBytes)
+        {
+            activity?.SetTag("shareit.upload.result", "quota_exceeded");
+            return TypedResults.Problem(new ProblemDetails
+            {
+                Title = "Storage quota exceeded",
+                Detail = "The upload would exceed the server's configured storage quota. Try again after existing content expires.",
+                Status = StatusCodes.Status413PayloadTooLarge
             });
         }
 

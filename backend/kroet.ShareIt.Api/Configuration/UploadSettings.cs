@@ -42,6 +42,16 @@ public sealed class UploadSettings : ISettings
     /// </summary>
     public int MaxItemsPerPackage { get; set; } = 100;
 
+    /// <summary>
+    /// Best-effort logical storage quota for live content, in megabytes. An
+    /// upload is rejected before it is streamed when the stored item bytes
+    /// plus the declared item size would exceed this value. Concurrent
+    /// uploads can overshoot it; leave disk headroom for in-flight uploads
+    /// and objects that cleanup has not reclaimed yet.
+    /// Default: 10240 MB (10 GiB).
+    /// </summary>
+    public int StorageQuotaMb { get; set; } = 10 * 1024;
+
     public static string SectionName => "UploadSettings";
 }
 
@@ -77,6 +87,8 @@ public sealed class UploadSettingsValidator : AbstractValidator<UploadSettings>
         RuleFor(x => x.MaxRequestBodySizeMb).GreaterThanOrEqualTo(x => x.Authenticated.FileLimitMb);
 
         RuleFor(x => x.MaxItemsPerPackage).GreaterThan(0);
+
+        RuleFor(x => x.StorageQuotaMb).GreaterThan(0);
 
         RuleFor(x => x.Anonymous.MaxLifetimeHours).GreaterThan(0);
 
