@@ -1,3 +1,4 @@
+import { ErrorResponse } from 'oidc-client-ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Config = {
@@ -14,7 +15,7 @@ const configState = vi.hoisted<{ current: Config }>(() => ({
 }));
 
 const oidcMock = vi.hoisted(() => {
-  type FakeUser = { access_token: string };
+  type FakeUser = { access_token: string; expired?: boolean; refresh_token?: string };
 
   const instances: FakeUserManager[] = [];
 
@@ -27,9 +28,11 @@ const oidcMock = vi.hoisted(() => {
       removeUserUnloaded: vi.fn()
     };
     getUser = vi.fn<() => Promise<FakeUser | null>>(async () => null);
+    signinSilent = vi.fn<() => Promise<FakeUser | null>>(async () => null);
     signinRedirect = vi.fn(async () => undefined);
     signoutRedirect = vi.fn(async () => undefined);
     signinRedirectCallback = vi.fn(async () => ({ access_token: 'callback-token' }));
+    removeUser = vi.fn(async () => undefined);
     dpopProof = vi.fn<() => Promise<string | null>>(async () => null);
 
     constructor(settings: Record<string, unknown>) {
@@ -42,13 +45,38 @@ const oidcMock = vi.hoisted(() => {
     readonly kind = 'indexeddb';
   }
 
-  return { FakeUserManager, FakeIndexedDbDPoPStore, instances };
+  class FakeWebStorageStateStore {
+    store: unknown;
+
+    constructor(settings: { store: unknown }) {
+      this.store = settings.store;
+    }
+  }
+
+  class FakeInMemoryWebStorage {
+    readonly kind = 'memory';
+  }
+
+  return {
+    FakeUserManager,
+    FakeIndexedDbDPoPStore,
+    FakeWebStorageStateStore,
+    FakeInMemoryWebStorage,
+    instances
+  };
 });
 
-vi.mock('oidc-client-ts', () => ({
-  UserManager: oidcMock.FakeUserManager,
-  IndexedDbDPoPStore: oidcMock.FakeIndexedDbDPoPStore
-}));
+vi.mock('oidc-client-ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('oidc-client-ts')>();
+
+  return {
+    ...actual,
+    UserManager: oidcMock.FakeUserManager,
+    IndexedDbDPoPStore: oidcMock.FakeIndexedDbDPoPStore,
+    WebStorageStateStore: oidcMock.FakeWebStorageStateStore,
+    InMemoryWebStorage: oidcMock.FakeInMemoryWebStorage
+  };
+});
 
 vi.mock('../config/runtime-config.ts', () => ({
   getRuntimeConfig: () => configState.current
@@ -117,6 +145,30 @@ describe('getOidcSettings', () => {
     expect(settings?.post_logout_redirect_uri).toBe('https://app.example/goodbye');
     expect(settings?.dpop).toBeUndefined();
   });
+
+  it('persists the user in localStorage so a remembered session survives a browser restart', async () => {
+    const localStorage = {};
+    vi.stubGlobal('window', { location: { origin: 'https://app.example' }, localStorage });
+
+    const settings = (await loadOidc()).getOidcSettings();
+
+    expect(settings?.userStore).toEqual({ store: localStorage });
+    expect(settings?.stateStore).toBe(settings?.userStore);
+  });
+
+  it('falls back to in-memory storage for the user and sign-in state when localStorage is unavailable', async () => {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://app.example' },
+      get localStorage(): Storage {
+        throw new Error('access denied');
+      }
+    });
+
+    const settings = (await loadOidc()).getOidcSettings();
+
+    expect(settings?.userStore).toEqual({ store: expect.any(oidcMock.FakeInMemoryWebStorage) });
+    expect(settings?.stateStore).toBe(settings?.userStore);
+  });
 });
 
 describe('getUserManager', () => {
@@ -176,6 +228,107 @@ describe('getAuthToken', () => {
     oidcMock.instances[0].getUser.mockResolvedValue({ access_token: 'access-token' });
 
     expect(await getAuthToken()).toBe('access-token');
+  });
+});
+
+describe('getCurrentUser', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    configState.current = { ...baseConfig };
+    oidcMock.instances.length = 0;
+    vi.stubGlobal('window', { location: { origin: 'https://app.example' } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns null when there is no manager', async () => {
+    configState.current = { ...baseConfig, authAuthority: undefined };
+
+    expect(await (await loadOidc()).getCurrentUser()).toBeNull();
+  });
+
+  it('returns a live user without renewing', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({ access_token: 'access-token', expired: false });
+
+    expect(await getCurrentUser()).toEqual({ access_token: 'access-token', expired: false });
+    expect(manager.signinSilent).not.toHaveBeenCalled();
+  });
+
+  it('renews an expired token with the refresh token', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({
+      access_token: 'expired-token',
+      expired: true,
+      refresh_token: 'refresh-token'
+    });
+    manager.signinSilent.mockResolvedValue({ access_token: 'renewed-token', expired: false });
+
+    expect(await getCurrentUser()).toEqual({ access_token: 'renewed-token', expired: false });
+    expect(manager.signinSilent).toHaveBeenCalledTimes(1);
+    expect(manager.removeUser).not.toHaveBeenCalled();
+  });
+
+  it('drops the stored user when the refresh token is rejected', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({
+      access_token: 'expired-token',
+      expired: true,
+      refresh_token: 'refresh-token'
+    });
+    manager.signinSilent.mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
+
+    expect(await getCurrentUser()).toBeNull();
+    expect(manager.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the stored user when renewal yields nothing', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({
+      access_token: 'expired-token',
+      expired: true,
+      refresh_token: 'refresh-token'
+    });
+    manager.signinSilent.mockResolvedValue(null);
+
+    expect(await getCurrentUser()).toBeNull();
+    expect(manager.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the stored user when renewal fails for a transient reason', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({
+      access_token: 'expired-token',
+      expired: true,
+      refresh_token: 'refresh-token'
+    });
+    manager.signinSilent.mockRejectedValue(new Error('network unreachable'));
+
+    expect(await getCurrentUser()).toBeNull();
+    expect(manager.removeUser).not.toHaveBeenCalled();
+  });
+
+  it('drops an expired user that has no refresh token', async () => {
+    const { getCurrentUser, getUserManager } = await loadOidc();
+    getUserManager();
+    const manager = oidcMock.instances[0];
+    manager.getUser.mockResolvedValue({ access_token: 'expired-token', expired: true });
+
+    expect(await getCurrentUser()).toBeNull();
+    expect(manager.signinSilent).not.toHaveBeenCalled();
+    expect(manager.removeUser).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { User } from 'oidc-client-ts';
 import { createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js';
-import { getOidcSettings, getUserManager } from '../../shared/auth/oidc.ts';
+import { getCurrentUser, getOidcSettings, getUserManager, isRejectedGrant } from '../../shared/auth/oidc.ts';
 
 type AuthContextValue = {
   isEnabled: boolean;
@@ -28,9 +28,14 @@ export function AuthProvider(props: { children: any }) {
       return;
     }
     setIsLoading(true);
-    const currentUser = await manager.getUser();
-    setUser(currentUser ?? null);
-    setIsLoading(false);
+    try {
+      setUser(await getCurrentUser());
+    } catch {
+      // Storage can be unavailable in restricted browsing modes.
+      setUser(null);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (manager) {
@@ -40,11 +45,21 @@ export function AuthProvider(props: { children: any }) {
     const handleUserUnloaded = () => {
       setUser(null);
     };
+    const handleSilentRenewError = (error: Error) => {
+      // Only a rejected grant means the session is dead; a transient failure
+      // (offline, timeout, authority 5xx) leaves the stored session usable for
+      // the next load. removeUser raises userUnloaded, which resets the state.
+      if (isRejectedGrant(error)) {
+        void manager.removeUser().catch(() => undefined);
+      }
+    };
     manager.events.addUserLoaded(handleUserLoaded);
     manager.events.addUserUnloaded(handleUserUnloaded);
+    manager.events.addSilentRenewError(handleSilentRenewError);
     onCleanup(() => {
       manager.events.removeUserLoaded(handleUserLoaded);
       manager.events.removeUserUnloaded(handleUserUnloaded);
+      manager.events.removeSilentRenewError(handleSilentRenewError);
     });
   }
   onSettled(() => {

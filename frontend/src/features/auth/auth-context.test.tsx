@@ -7,26 +7,36 @@ const oidc = vi.hoisted(() => {
 
   const manager = {
     getUser: vi.fn<() => Promise<FakeUser | null>>(async () => null),
+    signinSilent: vi.fn<() => Promise<FakeUser | null>>(async () => null),
     signinRedirect: vi.fn(async () => undefined),
     signoutRedirect: vi.fn(async () => undefined),
     signinRedirectCallback: vi.fn(async () => ({ access_token: 'callback-token' })),
+    removeUser: vi.fn(async () => undefined),
     events: {
       addUserLoaded: vi.fn(),
       removeUserLoaded: vi.fn(),
       addUserUnloaded: vi.fn(),
-      removeUserUnloaded: vi.fn()
+      removeUserUnloaded: vi.fn(),
+      addSilentRenewError: vi.fn(),
+      removeSilentRenewError: vi.fn()
     }
   };
 
+  const state = { enabled: false };
+
   return {
     manager,
-    state: { enabled: false }
+    state,
+    getCurrentUser: vi.fn<() => Promise<FakeUser | null>>(async () => (state.enabled ? manager.getUser() : null)),
+    isRejectedGrant: vi.fn<(error: unknown) => boolean>(() => false)
   };
 });
 
 vi.mock('../../shared/auth/oidc.ts', () => ({
   getOidcSettings: () => (oidc.state.enabled ? { authority: 'https://auth.example', client_id: 'shareit' } : null),
-  getUserManager: () => (oidc.state.enabled ? oidc.manager : null)
+  getUserManager: () => (oidc.state.enabled ? oidc.manager : null),
+  getCurrentUser: oidc.getCurrentUser,
+  isRejectedGrant: oidc.isRejectedGrant
 }));
 
 const fakeUser = {
@@ -63,15 +73,20 @@ describe('AuthProvider', () => {
   beforeEach(() => {
     oidc.state.enabled = false;
     window.sessionStorage.clear();
+    oidc.getCurrentUser.mockClear();
     oidc.manager.getUser.mockReset();
     oidc.manager.getUser.mockResolvedValue(null);
     oidc.manager.signinRedirect.mockClear();
     oidc.manager.signoutRedirect.mockClear();
     oidc.manager.signinRedirectCallback.mockClear();
+    oidc.manager.removeUser.mockClear();
     oidc.manager.events.addUserLoaded.mockClear();
     oidc.manager.events.removeUserLoaded.mockClear();
     oidc.manager.events.addUserUnloaded.mockClear();
     oidc.manager.events.removeUserUnloaded.mockClear();
+    oidc.isRejectedGrant.mockClear();
+    oidc.manager.events.addSilentRenewError.mockClear();
+    oidc.manager.events.removeSilentRenewError.mockClear();
   });
 
   afterEach(() => {
@@ -106,6 +121,7 @@ describe('AuthProvider', () => {
     expect(auth.isEnabled).toBe(true);
     expect(auth.user()).toBe(fakeUser);
     expect(auth.isAuthenticated()).toBe(true);
+    expect(oidc.getCurrentUser).toHaveBeenCalledTimes(1);
   });
 
   it('delegates login and logout to the user manager and clears tab sessions', async () => {
@@ -137,6 +153,33 @@ describe('AuthProvider', () => {
     expect(auth.isAuthenticated()).toBe(true);
   });
 
+  it('drops the session when a silent renew is rejected', async () => {
+    oidc.state.enabled = true;
+    oidc.isRejectedGrant.mockReturnValue(true);
+
+    const { auth } = renderAuth();
+    await waitForLoaded(auth);
+
+    const renewErrorHandler = oidc.manager.events.addSilentRenewError.mock.calls[0][0];
+    renewErrorHandler(new Error('invalid_grant'));
+
+    await vi.waitFor(() => expect(oidc.manager.removeUser).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the session when a silent renew fails for a transient reason', async () => {
+    oidc.state.enabled = true;
+    oidc.isRejectedGrant.mockReturnValue(false);
+
+    const { auth } = renderAuth();
+    await waitForLoaded(auth);
+
+    const renewErrorHandler = oidc.manager.events.addSilentRenewError.mock.calls[0][0];
+    renewErrorHandler(new Error('network unreachable'));
+
+    await vi.waitFor(() => expect(oidc.isRejectedGrant).toHaveBeenCalledTimes(1));
+    expect(oidc.manager.removeUser).not.toHaveBeenCalled();
+  });
+
   it('reacts to user loaded and unloaded events and unsubscribes on cleanup', async () => {
     oidc.state.enabled = true;
 
@@ -145,6 +188,7 @@ describe('AuthProvider', () => {
 
     const loadedHandler = oidc.manager.events.addUserLoaded.mock.calls[0][0];
     const unloadedHandler = oidc.manager.events.addUserUnloaded.mock.calls[0][0];
+    const renewErrorHandler = oidc.manager.events.addSilentRenewError.mock.calls[0][0];
 
     loadedHandler(fakeUser);
     await vi.waitFor(() => expect(auth.isAuthenticated()).toBe(true));
@@ -156,5 +200,6 @@ describe('AuthProvider', () => {
 
     expect(oidc.manager.events.removeUserLoaded).toHaveBeenCalledWith(loadedHandler);
     expect(oidc.manager.events.removeUserUnloaded).toHaveBeenCalledWith(unloadedHandler);
+    expect(oidc.manager.events.removeSilentRenewError).toHaveBeenCalledWith(renewErrorHandler);
   });
 });
