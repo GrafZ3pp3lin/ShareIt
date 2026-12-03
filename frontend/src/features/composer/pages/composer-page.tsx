@@ -3,13 +3,20 @@ import { useI18n } from '../../../i18n/i18n.tsx';
 import { CommitBar } from '../components/commit-bar.tsx';
 import { CodeEntry } from '../components/code-entry.tsx';
 import { Composer } from '../components/composer.tsx';
-import { OptionsPanel } from '../components/options-panel.tsx';
+import { ProtectionPicker } from '../components/protection-picker.tsx';
 import { ResultPanel } from '../components/result-panel.tsx';
 import { createComposer } from '../use-composer.ts';
 
 export function ComposerPage() {
   const { t } = useI18n();
   const composer = createComposer();
+  const codeMode = () => composer.passwordMode() === 'code';
+  const submitLabel = () => {
+    if (composer.submitting()) {
+      return t('composer.submitting');
+    }
+    return codeMode() ? t('composer.submitCode') : t('composer.submit');
+  };
 
   return (
     <Show
@@ -38,34 +45,31 @@ export function ComposerPage() {
             onSubmitShortcut={() => composer.handleSubmit()}
           />
 
+          <ProtectionPicker
+            mode={composer.passwordMode()}
+            customPassphrase={composer.customPassphrase()}
+            customError={composer.passphraseError()}
+            strength={composer.passphraseCheck().strength}
+            onModeChange={composer.setPasswordMode}
+            onCustomInput={composer.setCustomPassphrase}
+          />
+
           <Show when={!composer.isAuthenticated()}>
             <p class="note px-1">{t('composer.guestListNote')}</p>
           </Show>
 
-          <Show when={composer.optionsOpen()}>
-            <OptionsPanel
-              isAuthenticated={composer.isAuthenticated()}
-              expiryIndex={composer.expiryIndex()}
-              accessIndex={composer.accessIndex()}
-              passwordMode={composer.passwordMode()}
-              customPassphrase={composer.customPassphrase()}
-              customError={composer.passphraseError()}
-              strength={composer.passphraseCheck().strength}
-              generatedPassphrase={composer.generatedPassphrase()}
-              onExpiryChange={composer.setExpiry}
-              onDownloadsChange={composer.setDownloads}
-              onPasswordModeChange={composer.setPasswordMode}
-              onCustomPassphraseInput={composer.setCustomPassphrase}
-              onRegeneratePassphrase={composer.regeneratePassphrase}
-            />
-          </Show>
-
           <CommitBar
-            summary={composer.summary()}
-            optionsOpen={composer.optionsOpen()}
+            canPickLimits={composer.isAuthenticated() && !codeMode()}
+            expiryIndex={composer.expiryIndex()}
+            accessIndex={composer.accessIndex()}
+            fixedLimitsLabel={t('options.fixed', {
+              expiry: composer.expiryLabel(),
+              downloads: composer.accessesLabel()
+            })}
+            submitLabel={submitLabel()}
             canSubmit={composer.canSubmit()}
-            submitting={composer.submitting()}
-            onToggleOptions={() => composer.setOptionsOpen((open) => !open)}
+            onExpiryChange={composer.setExpiry}
+            onDownloadsChange={composer.setDownloads}
             onCancel={composer.handleCancel}
             showCancel={composer.progress() !== null}
           />

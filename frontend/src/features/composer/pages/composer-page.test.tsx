@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -188,15 +188,19 @@ describe('<ComposerPage />', () => {
     expect(screen.getByText('dropped.png')).toBeInTheDocument();
   });
 
-  it('shows only the password row for a guest when the options are expanded', () => {
+  it('shows the protection choices up front with the generated password selected', () => {
     renderPage();
 
-    fireEvent.click(screen.getByRole('button', { name: /expires in 6 hours/ }));
-    flush();
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: 'Generated password' })).toBeChecked();
+    expect(screen.getByText(/Generated for you and shown with the link/)).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('password')).toBeInTheDocument();
-    expect(screen.queryByText('accesses allowed')).not.toBeInTheDocument();
-    expect(screen.getByText(/Expiry and accesses are fixed/)).toBeInTheDocument();
+  it('shows fixed limits instead of pickers for a guest', () => {
+    renderPage();
+
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByText('6 hours · one access')).toBeInTheDocument();
   });
 
   it('creates the link and shows the result panel', async () => {
@@ -219,15 +223,14 @@ describe('<ComposerPage />', () => {
     fireEvent.input(screen.getByPlaceholderText('paste or type your text'), { target: { value: 'hello' } });
     flush();
 
-    fireEvent.click(screen.getByRole('button', { name: /expires in 6 hours/ }));
-    flush();
-    fireEvent.click(screen.getByRole('radio', { name: 'code' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Code' }));
     flush();
 
     expect(screen.getByText(/single use · valid for 10 minutes/i)).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByText('10 minutes · one access')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create code' }));
 
     await screen.findByText(/ABC-[2-9A-HJ-KM-NP-Z]{3}/);
     expect(screen.queryByText(`${window.location.origin}/s/${PACKAGE_ID}`)).not.toBeInTheDocument();
@@ -279,16 +282,11 @@ describe('<ComposerPage />', () => {
     authState.authenticated = true;
     renderPage();
 
-    fireEvent.click(screen.getByRole('button', { name: /expires in 7 days/ }));
+    expect(screen.queryByText('6 hours · one access')).not.toBeInTheDocument();
+    // happy-dom misreports a select's initial selection, so this checks the request rather than the display value.
+    fireEvent.change(screen.getByRole('combobox', { name: 'expires' }), { target: { value: '3' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'accesses allowed' }), { target: { value: '4' } });
     flush();
-
-    const selects = screen.getAllByRole('combobox');
-    expect(selects).toHaveLength(2);
-    fireEvent.change(selects[0], { target: { value: '3' } });
-    fireEvent.change(selects[1], { target: { value: '4' } });
-    flush();
-
-    expect(screen.getByRole('button', { name: /expires in 30 days/ })).toHaveTextContent('unlimited accesses');
 
     fireEvent.input(screen.getByPlaceholderText('paste or type your text'), { target: { value: 'hello' } });
     flush();
@@ -300,41 +298,24 @@ describe('<ComposerPage />', () => {
     expect(request.MaxAccessCount).toBeNull();
   });
 
-  it('validates a custom passphrase before enabling submit', () => {
+  it('validates a custom passphrase before enabling submit', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /expires in 6 hours/ }));
-    flush();
-    fireEvent.click(screen.getByRole('radio', { name: 'custom' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Own password' }));
     flush();
 
-    fireEvent.input(screen.getByLabelText('custom passphrase'), { target: { value: 'too short' } });
+    await waitFor(() => expect(screen.getByLabelText('your password')).toHaveFocus());
+    fireEvent.input(screen.getByLabelText('your password'), { target: { value: 'too short' } });
     fireEvent.input(screen.getByPlaceholderText('paste or type your text'), { target: { value: 'hello' } });
     flush();
 
     expect(screen.getByText('Use at least 16 characters.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create link' })).toBeDisabled();
 
-    fireEvent.input(screen.getByLabelText('custom passphrase'), { target: { value: 'long enough passphrase' } });
+    fireEvent.input(screen.getByLabelText('your password'), { target: { value: 'long enough passphrase' } });
     flush();
 
     expect(screen.queryByText('Use at least 16 characters.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create link' })).toBeEnabled();
-  });
-
-  it('shows and regenerates the generated passphrase', () => {
-    renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /expires in 6 hours/ }));
-    flush();
-    fireEvent.click(screen.getByRole('radio', { name: 'generate' }));
-    flush();
-
-    const first = screen.getByText(/^[A-Za-z0-9_-]{43}$/).textContent;
-    expect(first).toHaveLength(43);
-
-    fireEvent.click(screen.getByRole('button', { name: 'regenerate' }));
-    flush();
-
-    expect(screen.getByText(/^[A-Za-z0-9_-]{43}$/).textContent).not.toBe(first);
   });
 
   it('offers retry and completes after a failed upload', async () => {

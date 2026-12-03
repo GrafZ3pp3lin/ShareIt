@@ -34,7 +34,8 @@ export const dict = {
       remove: 'remove {{ name }}'
     },
     limit: 'limit {{ limit }}/file',
-    guestListNote: "Sign in to keep links in your list. Guest links can't be listed later — copy it when it's ready.",
+    guestListNote:
+      "Sign in to keep links in your list and choose expiry and accesses. Guest links can't be listed later — copy it when it's ready.",
     haveCode: 'Have a code?',
     haveCodeHint: 'Open a link with its six-character code.',
     codePlaceholder: 'ABC-234',
@@ -48,6 +49,7 @@ export const dict = {
     codeRetryWaitMinutes: '{{ count }} min',
     codeFailed: 'Could not open this code. Check your connection and try again.',
     submit: 'Create link',
+    submitCode: 'Create code',
     submitting: 'Creating link…',
     cancel: 'Cancel',
     retry: 'retry upload',
@@ -70,7 +72,7 @@ export const dict = {
     }
   },
   options: {
-    summary: 'expires in {{ expiry }} · {{ downloads }} · {{ password }}',
+    fixed: '{{ expiry }} · {{ downloads }}',
     expiry: {
       label: 'expires',
       sixHours: '6 hours',
@@ -86,25 +88,28 @@ export const dict = {
       unlimited: 'unlimited accesses'
     },
     password: {
-      label: 'password',
+      label: 'protection',
       off: 'no password',
       generated: 'use generated password',
       custom: 'use custom password',
       code: 'use a code',
-      mode: {
-        off: 'off',
-        generate: 'generate',
-        custom: 'custom',
-        code: 'code'
+      choice: {
+        generate: 'Generated password',
+        custom: 'Own password',
+        off: 'No password',
+        code: 'Code'
       },
-      customLabel: 'custom passphrase',
-      customPlaceholder: 'enter passphrase',
-      regenerate: 'regenerate',
+      description: {
+        generate: 'Generated for you and shown with the link. Send it separately.',
+        custom: 'Never sent to the server — if you lose it, the content is gone.',
+        off: 'Anyone with the link can open it.',
+        code: 'Single use · valid for 10 minutes. Less secure, but works on devices where you cannot share a link.'
+      },
+      customLabel: 'your password',
+      customPlaceholder: 'at least 16 characters',
       show: 'show',
       hide: 'hide',
-      shownOnce: 'shown once on the result screen',
       suggestion: '5 random words is plenty',
-      note: 'Encrypts text and files in your browser. The passphrase is never sent to the server — if you lose it, the content is gone.',
       errors: {
         tooShort: 'Use at least 16 characters.'
       },
@@ -113,11 +118,7 @@ export const dict = {
         ok: 'ok',
         strong: 'strong'
       }
-    },
-    code: {
-      guardrails: 'Single use · valid for 10 minutes. Less secure, but works on devices where you cannot share a link.'
-    },
-    guestNote: 'Expiry and accesses are fixed for links created without an account. Sign in to choose them.'
+    }
   },
   result: {
     ready: 'link ready',

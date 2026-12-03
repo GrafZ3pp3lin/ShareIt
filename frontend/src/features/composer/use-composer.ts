@@ -89,7 +89,6 @@ export function createComposer() {
   const [stage, setStage] = createSignal<'form' | 'result'>('form');
   const [text, setTextBase] = createSignal('');
   const [files, setFiles] = createSignal<File[]>([]);
-  const [optionsOpen, setOptionsOpen] = createSignal(false);
   const [passwordMode, setPasswordModeBase] = createSignal<PasswordMode>(DEFAULT_PASSWORD_MODE);
   const [customPassphrase, setCustomPassphraseBase] = createSignal('');
   const [generatedPassphrase, setGeneratedPassphrase] = createSignal(generatePassphrase());
@@ -137,13 +136,6 @@ export function createComposer() {
     }
     return mode === 'code' ? t('options.password.code') : t('options.password.off');
   });
-  const summary = createMemo(() =>
-    t('options.summary', {
-      expiry: expiryLabel(),
-      downloads: accessesLabel(),
-      password: passwordLabel()
-    })
-  );
 
   const passphrase = createMemo(() => {
     const mode = passwordMode();
@@ -294,11 +286,6 @@ export function createComposer() {
     clearPartial();
     setError(null);
     setCustomPassphraseBase(value);
-  };
-
-  const regeneratePassphrase = () => {
-    clearPartial();
-    setGeneratedPassphrase(generatePassphrase());
   };
 
   const setExpiry = (index: number) => {
@@ -625,7 +612,6 @@ export function createComposer() {
     abortController = null;
     setTextBase('');
     setFiles([]);
-    setOptionsOpen(false);
     setPasswordModeBase(DEFAULT_PASSWORD_MODE);
     setCustomPassphraseBase('');
     setGeneratedPassphrase(generatePassphrase());
@@ -665,8 +651,6 @@ export function createComposer() {
     files,
     hasFiles,
     hasContent,
-    optionsOpen,
-    summary,
     passwordMode,
     customPassphrase,
     generatedPassphrase,
@@ -690,10 +674,8 @@ export function createComposer() {
     setText,
     addFiles,
     removeFile,
-    setOptionsOpen,
     setPasswordMode,
     setCustomPassphrase,
-    regeneratePassphrase,
     setExpiry,
     setDownloads,
     handleSubmit,
