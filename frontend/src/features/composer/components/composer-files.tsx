@@ -20,7 +20,7 @@ export function ComposerFiles(props: ComposerFilesProps) {
         <span>{formatBytes(props.totalSize)}</span>
       </div>
 
-      <div class="grid max-h-[360px] content-start gap-1 overflow-auto pr-0.5 sm:max-h-none sm:flex-1">
+      <div class="grid max-h-[360px] grid-cols-1 content-start gap-1 overflow-auto pr-0.5 sm:max-h-none sm:flex-1">
         <For each={props.files}>
           {(file, index) => (
             <div class="file-row">
@@ -41,7 +41,9 @@ export function ComposerFiles(props: ComposerFilesProps) {
         </For>
       </div>
 
-      <p class="mt-2 font-mono text-[10px] text-muted/90">{props.limitLabel ?? ''}</p>
+      <p class="mt-2 flex min-h-10 shrink-0 items-end pr-14 pb-0.5 font-mono text-[10px] text-muted/90">
+        {props.limitLabel ?? ''}
+      </p>
     </div>
   );
 }

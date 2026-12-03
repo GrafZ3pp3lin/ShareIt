@@ -94,7 +94,7 @@ export function FileRow(props: FileRowProps) {
   };
 
   return (
-    <div class="grid gap-1.5">
+    <div class="grid grid-cols-1 gap-1.5">
       <div class="file-row">
         <span class="min-w-0 flex-1 truncate" title={props.item.displayName}>
           {props.item.displayName}

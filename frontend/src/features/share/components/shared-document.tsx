@@ -89,7 +89,7 @@ export function SharedDocument(props: SharedDocumentProps) {
   });
 
   return (
-    <div class="grid gap-4">
+    <div class="grid grid-cols-1 gap-4">
       <div class="grid gap-1.5">
         <h1 class="text-2xl font-semibold tracking-tight text-ink">{t('share.title')}</h1>
         <p class="font-mono text-[11px] leading-relaxed text-muted">{summary()}</p>
@@ -109,7 +109,7 @@ export function SharedDocument(props: SharedDocumentProps) {
       </For>
 
       <Show when={fileItems().length > 0}>
-        <div class="grid gap-2">
+        <div class="grid grid-cols-1 gap-2">
           <span class="tiny-label">{t('share.filesLabel')}</span>
           <For each={fileItems()}>
             {(item) => (

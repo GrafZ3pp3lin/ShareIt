@@ -69,7 +69,7 @@ export function Composer(props: ComposerProps) {
       }}
       onDrop={handleDrop}
     >
-      <div class={clsx('grid min-h-0 gap-4', hasFiles() ? 'sm:grid-cols-2' : 'grid-cols-1')}>
+      <div class={clsx('grid min-h-0 grid-cols-1 gap-4', hasFiles() && 'sm:grid-cols-2')}>
         <div class="flex h-60 min-h-0 flex-col sm:h-(--composer-height)">
           <textarea
             class="min-h-0 w-full flex-1 resize-none overflow-auto rounded-lg bg-transparent p-1 text-sm leading-relaxed text-ink outline-none placeholder:text-muted/80"
