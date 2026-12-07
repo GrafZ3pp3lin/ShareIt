@@ -4,7 +4,7 @@
 # @solidjs/compiler build-time dependency ships no musl binary, so an Alpine
 # builder would fail to load the compiler.
 # Keep the version in sync with the root .node-version (used by CI).
-FROM node:26.13.1-slim AS build
+FROM node:26.14.0-slim AS build
 WORKDIR /app
 
 # Node 25+ no longer bundles corepack, so install pnpm directly.
