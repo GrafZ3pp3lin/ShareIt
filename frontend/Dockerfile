@@ -20,7 +20,7 @@ COPY . .
 RUN pnpm build
 
 # Runtime: unprivileged nginx — non-root (UID 101), port 8080, minimal Alpine.
-FROM nginxinc/nginx-unprivileged:alpine-slim AS final
+FROM nginx/nginx-unprivileged:alpine-slim AS final
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 # The entrypoint only runs /docker-entrypoint.d/*.sh files with the exec bit set.
