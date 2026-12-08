@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 
 **/__screenshots__
+test-results

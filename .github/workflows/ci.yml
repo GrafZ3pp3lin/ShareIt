@@ -37,7 +37,17 @@ jobs:
       # Integration tests boot PostgreSQL and RustFS via Testcontainers, so this
       # needs the Docker daemon that the ubuntu-latest image provides.
       - name: Run backend tests
-        run: dotnet test backend/kroet.ShareIt.slnx --configuration Release --nologo
+        run: >-
+          dotnet test backend/kroet.ShareIt.slnx --configuration Release --nologo
+          --logger trx --results-directory "$RUNNER_TEMP/test-results"
+
+      # Renders the TRX files as the job summary (shared with the frontend job)
+      # and turns failures into inline annotations on the pull request diff.
+      - name: Summarize backend tests
+        if: ${{ !cancelled() }}
+        run: >-
+          python3 .github/scripts/test-summary.py --title "Backend tests" --annotate
+          "$RUNNER_TEMP"/test-results/*.trx >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Test frontend
@@ -70,7 +80,16 @@ jobs:
 
       - name: Run frontend checks and tests
         working-directory: frontend
-        run: pnpm verify
+        run: pnpm verify:ci
+
+      # verify:ci runs Vitest with only the default and junit reporters, so
+      # Vitest writes neither its own job summary nor annotations; both come
+      # from the script, as for the backend.
+      - name: Summarize frontend tests
+        if: ${{ !cancelled() }}
+        run: >-
+          python3 .github/scripts/test-summary.py --title "Frontend tests" --annotate
+          --source-root frontend frontend/test-results/junit.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build frontend
         working-directory: frontend
