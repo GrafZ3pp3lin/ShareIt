@@ -9,7 +9,7 @@ WORKDIR /app
 
 # Node 25+ no longer bundles corepack, so install pnpm directly.
 # Keep in sync with the "packageManager" field in package.json.
-RUN npm install --global pnpm@12.23.0
+RUN npm install --global pnpm@12.29.0
 
 # pnpm-workspace.yaml carries install-time settings (allowBuilds,
 # minimumReleaseAge, ...) that --frozen-lockfile verifies, so it must be present.

@@ -1,7 +1,7 @@
-#:package Aspire.Hosting.AppHost@17.0.0
-#:package Aspire.Hosting.Dotnet@17.0.0
-#:package Aspire.Hosting.JavaScript@17.0.0
-#:package Aspire.Hosting.PostgreSQL@17.0.0
+#:package Aspire.Hosting.AppHost@17.0.1
+#:package Aspire.Hosting.Dotnet@17.0.1
+#:package Aspire.Hosting.JavaScript@17.0.1
+#:package Aspire.Hosting.PostgreSQL@17.0.1
 
 #:property TargetFramework=net11.0
 #:property UserSecretsId=6a3c8f3f-5e7e-4d2b-9c4a-1f8e2b7d6c51
