@@ -117,6 +117,62 @@ jobs:
           cache-to: type=gha,mode=max
 
   # ---------------------------------------------------------------------------
+  # Deploy both images to the server through remote composer's SSH entry point
+  # ---------------------------------------------------------------------------
+  # The server's authorized_keys pins this key to a forced command, so the only
+  # thing it can do is deploy to the `shareit` stack:
+  #   command="<path>/remote.composer.cli ssh --config /opt/docker/remote-composer.json --stacks shareit",restrict ssh-ed25519 AAAA... shareit-release
+  # remote composer writes the versions into the stack's compose.override.yml
+  # and rolls both services back if the deployment fails. The stack itself
+  # lives in the server-config repository (shareit/compose.yml).
+  #
+  # Configured on the `production` environment (Settings -> Environments):
+  #   secrets   DEPLOY_SSH_KEY      private key of the line above
+  #             DEPLOY_KNOWN_HOSTS  `ssh-keyscan -p <port> <host>`, checked
+  #                                 against the server's real host key
+  #             DEPLOY_HOST, DEPLOY_USER
+  #   variables DEPLOY_PORT (optional, default 22)
+  deploy:
+    name: Deploy
+    needs: [version-and-release, build-and-push]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions: {}
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The forced command ignores the requested command and reads it from
+      # SSH_ORIGINAL_COMMAND; both services go in one request, so they are
+      # deployed (and rolled back) together.
+      - name: Deploy shareit stack
+        env:
+          VERSION: ${{ needs.version-and-release.outputs.version }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+        run: >-
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT"
+          -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes
+          "$DEPLOY_USER@$DEPLOY_HOST"
+          "deploy shareit/shareit-api $VERSION shareit/shareit-frontend $VERSION"
+
+      - name: Remove SSH key
+        if: ${{ always() }}
+        run: rm -f ~/.ssh/deploy_key
+
+  # ---------------------------------------------------------------------------
   # Prune old images: keep only the most recent versions per package
   # ---------------------------------------------------------------------------
   cleanup-packages:
