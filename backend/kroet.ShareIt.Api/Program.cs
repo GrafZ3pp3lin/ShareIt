@@ -343,6 +343,18 @@ try
                         context.Fail(failure.ErrorDescription);
                     }
                 },
+                OnAuthenticationFailed = context =>
+                {
+                    // The JWT handler logs validation failures at Information under
+                    // Microsoft.AspNetCore, which production filters out. IdentityModel
+                    // hides tokens and other PII in these messages (ShowPII is off).
+                    context.HttpContext.RequestServices
+                        .GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("kroet.ShareIt.Api.Authentication")
+                        .LogWarning("Access token rejected: {FailureType}: {FailureMessage}",
+                            context.Exception.GetType().Name, context.Exception.Message);
+                    return Task.CompletedTask;
+                },
                 OnChallenge = context =>
                 {
                     // With Auth:Dpop:Required, DPoP is the only accepted scheme,
@@ -356,12 +368,16 @@ try
                         return Task.CompletedTask;
                     }
 
-                    var errorCode = context.HttpContext.Items.TryGetValue(DpopProofValidator.DpopErrorItemKey, out var value)
-                        ? value as string ?? "invalid_dpop_proof"
-                        : "invalid_token";
+                    var isDpopFailure = context.HttpContext.Items.TryGetValue(DpopProofValidator.DpopErrorItemKey, out var value);
+                    var errorCode = isDpopFailure ? value as string ?? "invalid_dpop_proof" : "invalid_token";
+                    // DPoP failures carry our own one-line descriptions. Token validation
+                    // failures carry IdentityModel's exception text, which can span several
+                    // lines and lists the keys it tried: it is logged above, not sent.
+                    var description = isDpopFailure
+                        ? context.AuthenticateFailure?.Message
+                        : context.AuthenticateFailure is null ? null : "The access token is invalid.";
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    context.Response.Headers.WWWAuthenticate =
-                        DpopProofValidator.BuildChallenge(errorCode, context.AuthenticateFailure?.Message);
+                    context.Response.Headers.WWWAuthenticate = DpopProofValidator.BuildChallenge(errorCode, description);
                     context.HandleResponse();
                     return Task.CompletedTask;
                 }

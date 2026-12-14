@@ -252,8 +252,27 @@ public sealed class DpopProofValidator(
         return builder.ToString();
     }
 
-    private static string EscapeChallengeValue(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+    /// <summary>
+    /// Escapes a quoted-string value. Control and non-ASCII characters become a
+    /// space: Kestrel refuses them in a header and would turn the 401 into a 500.
+    /// </summary>
+    private static string EscapeChallengeValue(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (ch is '\\' or '"')
+            {
+                builder.Append('\\').Append(ch);
+            }
+            else
+            {
+                builder.Append(ch is < ' ' or > '~' ? ' ' : ch);
+            }
+        }
+
+        return builder.ToString();
+    }
 
     /// <summary>
     /// Atomically marks a proof's <c>jti</c> as seen for the replay window.

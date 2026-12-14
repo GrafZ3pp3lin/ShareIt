@@ -123,6 +123,15 @@ public sealed class DpopProofValidatorTests
         validator.ValidateAsync(proof, AccessToken, cnfJson, request ?? CreateRequest());
 
     [TestMethod]
+    public void BuildsAChallengeWithoutControlOrNonAsciiCharacters()
+    {
+        // IdentityModel messages span several lines; Kestrel rejects such a header with a 500.
+        var challenge = DpopProofValidator.BuildChallenge("invalid_token", "IDX10503: failed.\r\nKeys tried: ü\t.");
+
+        Assert.AreEqual("DPoP, error=\"invalid_token\", error_description=\"IDX10503: failed.  Keys tried:   .\"", challenge);
+    }
+
+    [TestMethod]
     public void BuildsAChallengeWithEscapedErrorInformation()
     {
         var challenge = DpopProofValidator.BuildChallenge("invalid_dpop_proof", "The \"proof\" was replayed.\\");
