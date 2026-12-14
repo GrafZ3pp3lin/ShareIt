@@ -1,15 +1,10 @@
+import type { Argon2Request, Argon2Response } from './argon2.worker.ts';
 import { toBase64Url } from './base64url.ts';
 import { concatBytes, toArrayBuffer, utf8 } from './bytes.ts';
 import { idBytes, normalizeId } from './ids.ts';
 
 /**
- * Client constant, not stored anywhere: the verifier must be derivable before
- * the client is allowed to fetch package data.
- */
-const PBKDF2_ITERATIONS = 150_000;
-
-/**
- * The 32-byte PBKDF2 output. It is used as an HMAC key (verifier) and as the
+ * The 32-byte Argon2id output (parameters in `argon2.ts`). It is used as an HMAC key (verifier) and as the
  * HKDF input for the per-item content and metadata keys.
  */
 export type PackageKey = Uint8Array<ArrayBuffer>;
@@ -24,20 +19,34 @@ export const packageSalt = async (packageId: string): Promise<Uint8Array<ArrayBu
   return new Uint8Array(await crypto.subtle.digest('SHA-256', toArrayBuffer(material)));
 };
 
+/**
+ * Derives the package key with Argon2id. In the browser the work runs in a
+ * dedicated worker, so the page stays responsive during the derivation; Node
+ * (the unit and component tests) has no `Worker` and computes it inline.
+ */
 export const deriveKeyBits = async (passphrase: string, salt: Uint8Array<ArrayBuffer>): Promise<PackageKey> => {
-  const keyMaterial = await crypto.subtle.importKey('raw', utf8(passphrase), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt: toArrayBuffer(salt),
-      iterations: PBKDF2_ITERATIONS,
-      hash: 'SHA-256'
-    },
-    keyMaterial,
-    256
-  );
-  return new Uint8Array(bits);
+  if (typeof Worker === 'undefined') {
+    const { computeArgon2id } = await import('./argon2.ts');
+    return computeArgon2id(passphrase, salt);
+  }
+  return deriveInWorker({ passphrase, salt });
 };
+
+const deriveInWorker = (request: Argon2Request): Promise<PackageKey> =>
+  new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' });
+    const finish = (settle: () => void) => {
+      worker.terminate();
+      settle();
+    };
+    worker.onmessage = ({ data }: MessageEvent<Argon2Response>) =>
+      finish(() => ('key' in data ? resolve(data.key) : reject(new Error(`Key derivation failed: ${data.error}`))));
+    worker.onerror = (event) => {
+      event.preventDefault();
+      finish(() => reject(new Error(`Key derivation worker failed: ${event.message}`)));
+    };
+    worker.postMessage(request);
+  });
 
 const deriveSubkey = async (key: PackageKey, itemId: string, info: string): Promise<CryptoKey> => {
   const hkdf = await crypto.subtle.importKey('raw', toArrayBuffer(key), 'HKDF', false, ['deriveKey']);

@@ -105,7 +105,7 @@ The app is a static SPA that must be reconfigured without rebuilding per environ
 
 ### Security headers and CSP
 
-The image sets no security headers. They belong to the edge, including the `Content-Security-Policy`, so the policy is a single static string there.
+The image sets no security headers. They belong to the edge, including the `Content-Security-Policy`, so the policy is a single static string there. Its `script-src` must keep `'wasm-unsafe-eval'`: the Argon2id key derivation compiles WebAssembly, and without it protected packages can be neither created nor opened.
 
 That only holds while the served HTML has **no inline `<script>` or `<style>`**: an inline block would pin a `sha256` hash into the edge config, which then has to be bumped by hand with the deploy and silently breaks the page when forgotten. Anything that must run before first paint goes in `public/` — see `public/theme.js`, loaded as a render-blocking classic script from `index.html`. Analytics is production-only: `index.html` carries the umami tag between `analytics:start`/`analytics:end` markers and `vite.config.ts` strips it for `pnpm dev`, because the first-party `/m` proxy only exists in Traefik. Auto-tracking is off; `shared/analytics/analytics.ts` sends one pathname-only pageview per `AppLayout` route change and never for `/s/*`, and the edge sends `Referrer-Policy: no-referrer` for the SPA.
 
@@ -114,7 +114,7 @@ That only holds while the served HTML has **no inline `<script>` or `<style>`**:
 One optional passphrase per package; one sealed format for text and files. The server stores opaque bytes only.
 
 - `ids.ts`: `normalizeId` / `idBytes` — the single UUID formatting used by keys and AAD.
-- `keys.ts`: `packageSalt(id)`, `deriveKeyBits(passphrase, salt)` (PBKDF2-SHA256, 150k, client constant), `unlockProof(key, id)` (HMAC verifier sent as `X-Unlock-Proof`), per-item `itemKey` / `metaKey` via HKDF, and `frameAad` (binds every frame to package, item, role, chunk index and final flag).
+- `keys.ts`: `packageSalt(id)`, `deriveKeyBits(passphrase, salt)` (Argon2id 19 MiB/t=2/p=1 via `hash-wasm`, client constants in `argon2.ts`, run in `argon2.worker.ts`; inline in tests, which have no `Worker`), `unlockProof(key, id)` (HMAC verifier sent as `X-Unlock-Proof`), per-item `itemKey` / `metaKey` via HKDF, and `frameAad` (binds every frame to package, item, role, chunk index and final flag).
 - `framed.ts`: the `SIE3` frame container — `seal`/`sealFrame` (deterministic 12-byte IV derived from the chunk index), `encryptFile` (slice-by-slice 4 MiB frames), `openFrames` (buffered decrypt) and `frameDecryptStream` (a `TransformStream` that only emits a frame's plaintext after its GCM tag verifies). `isFramed`/`sealedSizeOf` round it out.
 - `meta.ts`: per-item `{ name, mime }` JSON, sealed with `metaKey` when protected; `buildMeta` / `parseMeta` / `encodeMeta` / `decodeMeta`, fallback `item-<n>` on invalid metadata.
 - `item-content.ts`: `openItemContent` — session-authorized bytes, then open the envelope when sealed.

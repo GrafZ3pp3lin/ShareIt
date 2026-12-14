@@ -57,7 +57,9 @@ describe('<FileRow />', () => {
     read.fetchShareItem.mockReset();
     createObjectURL.mockClear();
     revokeObjectURL.mockClear();
-    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+    // A real URL subclass, not a bare object: module loading (the lazy Argon2
+    // import behind deriveKeyBits) still constructs URLs.
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }));
     clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   });
 

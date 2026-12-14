@@ -59,17 +59,23 @@ describe('packageSalt', () => {
   });
 });
 
+describe('deriveKeyBits', () => {
+  it('matches the Argon2id vector computed independently with OpenSSL', async () => {
+    expect(toBase64Url(await derivePackageKey())).toBe('8xgjvWgF2tggQapR6LpyNrfGftoCIeXbPK3uutz58ms');
+  });
+});
+
 describe('unlockProof', () => {
   it('matches the documented vector', async () => {
     const key = await derivePackageKey();
 
-    expect(await unlockProof(key, PACKAGE_ID)).toBe('oRKAwBzZ0We94hihlU6GaJYfmlo8bd5C8fwLbO9pwy8');
+    expect(await unlockProof(key, PACKAGE_ID)).toBe('ADRj1lhXARa5IZEhwUUMXSUskfIcA9ym7DghQbGeUmQ');
   });
 
   it('matches the documented vector for a second package', async () => {
     const key = await derivePackageKey(PASSPHRASE, OTHER_PACKAGE_ID);
 
-    expect(await unlockProof(key, OTHER_PACKAGE_ID)).toBe('JT4GW4fBuWJvs_1AF8opfPOHW3ONCNxHxcvNnz4bWbE');
+    expect(await unlockProof(key, OTHER_PACKAGE_ID)).toBe('o1kV3H47MxRJ84TuytYSufIZthy99UgR1hwx-u6vBZQ');
   });
 
   it('changes when the same key is used with another package id', async () => {

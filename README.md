@@ -22,7 +22,7 @@ caller in the same change rather than keeping a migration or deprecation path ar
   larger limits for authenticated users.
 - **Client-side encryption by default.** One generated passphrase per package (switch it off for a
   plain link). Content, filenames and MIME types
-  are sealed with WebCrypto (AES-256-GCM, PBKDF2-derived key); the API only ever stores and serves
+  are sealed with WebCrypto (AES-256-GCM, Argon2id-derived key); the API only ever stores and serves
   opaque bytes and a hash of the unlock verifier.
 - **Expiring access sessions.** Opening a package returns a short-lived, package-wide session used
   for re-fetches and downloads. It is kept in `sessionStorage`, never in a URL.

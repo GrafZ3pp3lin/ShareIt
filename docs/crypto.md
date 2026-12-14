@@ -1,7 +1,7 @@
 # Client-side encryption
 
 A package can be protected by one passphrase. Sealing and opening happen in the browser with
-WebCrypto; the API receives an unlock verifier, an opaque metadata blob and opaque payload bytes.
+WebCrypto, plus Argon2id from `hash-wasm` for the package key; the API receives an unlock verifier, an opaque metadata blob and opaque payload bytes.
 Unprotected packages use raw payload bytes and plaintext JSON metadata.
 
 | Value | Lives in |
@@ -58,22 +58,36 @@ passphrase is known. After a successful unlock the client removes `#s=` with
 ## Salt and key schedule
 
 For a protected package, the client derives the verifier before it makes the open request, so the
-PBKDF2 salt is computed from the package id:
+Argon2id salt is computed from the package id:
 
 ```
 salt = SHA-256( "shareit/salt:" || packageId[16 bytes, big-endian] )
 ```
 
-The salt is public and unique per package. The PBKDF2 iteration count is a client constant; it is
-not stored on the package or in the payload.
+The salt is public and unique per package. The Argon2id parameters are client constants; they
+are not stored on the package or in the payload, so changing them makes every existing protected
+package unopenable.
+
+Argon2id uses 19 MiB, two passes and one lane, the OWASP Password Storage baseline. Being
+memory-hard, it makes offline guessing on GPUs far more expensive than the PBKDF2 it replaced.
+Measured with the production build, a derivation takes about 50–65 ms on a desktop and about 330 ms
+at 6x CPU throttling (a stand-in for a mid-range phone); 64 MiB with three passes took about
+1.6 s there, which is why the baseline won. It only adds protection for custom passphrases:
+generated passphrases are 256-bit random values, and the three-character access-code secret is
+protected by the server burning the package, not by the KDF.
+
+The derivation runs in a dedicated worker (`argon2.worker.ts`) so the page stays responsive. The
+WASM module is loaded lazily with that worker and needs `'wasm-unsafe-eval'` in the edge CSP's
+`script-src`; without it `WebAssembly.compile` is refused and no protected package can be created
+or opened.
 
 ```mermaid
 flowchart LR
     ID["package id"] --> IDB["16 big-endian bytes"]
     IDB --> SALT["salt<br/>SHA-256('shareit/salt:' || id)"]
-    PASS["passphrase"] --> PBKDF2["PBKDF2-SHA256<br/>150,000 iterations<br/>32-byte output"]
-    SALT --> PBKDF2
-    PBKDF2 --> KEY["package key"]
+    PASS["passphrase"] --> ARGON["Argon2id<br/>19 MiB, t = 2, p = 1<br/>32-byte output"]
+    SALT --> ARGON
+    ARGON --> KEY["package key"]
     KEY --> VER["HMAC-SHA256(key, 'shareit/unlock:' || id)<br/>unlock verifier"]
     KEY --> HKDF["HKDF-SHA256"]
     ITEM["item id"] --> HKDF
@@ -84,7 +98,7 @@ flowchart LR
 ```
 
 ```
-key        = PBKDF2-SHA256(passphrase, salt, 150_000 iterations, dkLen = 32)
+key        = Argon2id(passphrase, salt, m = 19 MiB, t = 2, p = 1, tagLength = 32)
 verifier   = HMAC-SHA256(key, "shareit/unlock:" || normalizedPackageId)
 itemKey(i) = HKDF-SHA256(key, salt = idBytes(i), info = "shareit/item")      -> AES-256-GCM
 metaKey(i) = HKDF-SHA256(key, salt = idBytes(i), info = "shareit/item-meta") -> AES-256-GCM
@@ -200,8 +214,8 @@ ciphertext length, which reveals the plaintext length within 29 bytes per 4 MiB 
 metadata blob length, which reveals the name and MIME type length. It cannot read the passphrase,
 the package key, item names, real MIME types or content.
 
-Offline guessing against the verifier or ciphertext is possible; the passphrase is the only bound
-on its cost. The verifier is a stable bearer proof, so it must not be logged or cached by
+Offline guessing against the verifier or ciphertext is possible; the passphrase and the Argon2id
+cost are the only bounds on it. The verifier is a stable bearer proof, so it must not be logged or cached by
 intermediaries.
 
 ## Code map
@@ -209,7 +223,8 @@ intermediaries.
 | File | Responsibility |
 | --- | --- |
 | `frontend/src/shared/crypto/ids.ts` | UUID normalization and id bytes |
-| `frontend/src/shared/crypto/keys.ts` | Salt, PBKDF2 key, verifier, HKDF item and metadata keys, frame AAD |
+| `frontend/src/shared/crypto/keys.ts` | Salt, package key, verifier, HKDF item and metadata keys, frame AAD |
+| `frontend/src/shared/crypto/argon2.ts`, `argon2.worker.ts` | Argon2id parameters and computation, run in a dedicated worker |
 | `frontend/src/shared/crypto/framed.ts` | `SIE3` sealing, file encryption, buffered opening and streaming decryption |
 | `frontend/src/shared/crypto/meta.ts` | `{ name, mime }` encoding, parsing and sealing |
 | `frontend/src/shared/crypto/item-content.ts` | Opens one downloaded item with or without a package key |

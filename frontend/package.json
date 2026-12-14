@@ -28,6 +28,7 @@
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.5",
     "clsx": "2.1.1",
+    "hash-wasm": "4.13.0",
     "oidc-client-ts": "3.5.0",
     "solid-js": "2.0.5"
   },
