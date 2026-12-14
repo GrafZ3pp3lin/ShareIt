@@ -37,8 +37,9 @@ public sealed partial class AuthTwinFlowTests
 
         using var jwks = await GetJsonAsync(client, root.GetProperty("jwks_uri").GetString()!);
         var key = jwks.RootElement.GetProperty("keys").EnumerateArray().Single();
-        Assert.AreEqual("RSA", key.GetProperty("kty").GetString());
-        Assert.AreEqual("RS256", key.GetProperty("alg").GetString());
+        Assert.AreEqual("EC", key.GetProperty("kty").GetString());
+        Assert.AreEqual("P-384", key.GetProperty("crv").GetString());
+        Assert.AreEqual("ES384", key.GetProperty("alg").GetString());
     }
 
     [TestMethod]

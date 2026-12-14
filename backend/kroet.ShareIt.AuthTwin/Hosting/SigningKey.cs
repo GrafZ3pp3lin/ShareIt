@@ -3,31 +3,30 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace kroet.ShareIt.AuthTwin.Hosting;
 
-/// <summary>The realm's RS256 key, generated per run. Tokens from an earlier run don't verify.</summary>
+/// <summary>The realm's ES384 (P-384) key, generated per run. Tokens from an earlier run don't verify.</summary>
 internal sealed class SigningKey : IDisposable
 {
-    private readonly RSAParameters _publicKey;
+    private readonly ECParameters _publicKey;
 
     public SigningKey()
     {
-        // Generates the key now: RSA creates it lazily, and a first signing racing a first export
-        // could otherwise end up with two different keys.
-        _publicKey = Rsa.ExportParameters(includePrivateParameters: false);
+        _publicKey = Ecdsa.ExportParameters(includePrivateParameters: false);
     }
 
-    public RSA Rsa { get; } = RSA.Create(2048);
+    public ECDsa Ecdsa { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP384);
 
     public string KeyId { get; } = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(16));
 
     public object ToJwk() => new
     {
         kid = KeyId,
-        kty = "RSA",
-        alg = "RS256",
+        kty = "EC",
+        alg = "ES384",
         use = "sig",
-        n = WebEncoders.Base64UrlEncode(_publicKey.Modulus!),
-        e = WebEncoders.Base64UrlEncode(_publicKey.Exponent!),
+        crv = "P-384",
+        x = WebEncoders.Base64UrlEncode(_publicKey.Q.X!),
+        y = WebEncoders.Base64UrlEncode(_publicKey.Q.Y!),
     };
 
-    public void Dispose() => Rsa.Dispose();
+    public void Dispose() => Ecdsa.Dispose();
 }

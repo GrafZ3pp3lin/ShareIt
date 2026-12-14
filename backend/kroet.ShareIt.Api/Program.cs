@@ -293,12 +293,12 @@ try
             // client id as audience. Audience validation is enforced as soon as
             // an explicit API audience is configured (Auth:Audience).
             // Security policy constants, not deployment knobs: issuer tokens
-            // must be RS256, expire and be accepted with at most a 60-second
+            // must be ES384 (the realms' P-384 key), expire and be accepted with at most a 60-second
             // clock skew. Authority, audience, hosts and origins stay config.
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateAudience = !string.IsNullOrEmpty(authAudience),
-                ValidAlgorithms = ["RS256"],
+                ValidAlgorithms = ["ES384"],
                 ClockSkew = TimeSpan.FromMinutes(1),
                 RequireExpirationTime = true
             };

@@ -6,15 +6,16 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace kroet.ShareIt.AuthTwin.Oidc;
 
-/// <summary>RS256 JWTs signed with the realm key. Claims with a null value are left out.</summary>
+/// <summary>ES384 JWTs signed with the realm key. Claims with a null value are left out.</summary>
 internal static class Jwt
 {
     public static string Sign(IReadOnlyDictionary<string, object?> claims, SigningKey key)
     {
-        var header = Encode(new Dictionary<string, object?> { ["alg"] = "RS256", ["typ"] = "JWT", ["kid"] = key.KeyId });
+        var header = Encode(new Dictionary<string, object?> { ["alg"] = "ES384", ["typ"] = "JWT", ["kid"] = key.KeyId });
         var payload = Encode(claims.Where(c => c.Value is not null).ToDictionary());
         var input = $"{header}.{payload}";
-        var signature = key.Rsa.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        // .NET signs ECDSA in the IEEE P1363 (r || s) form that JWS expects.
+        var signature = key.Ecdsa.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA384);
         return $"{input}.{WebEncoders.Base64UrlEncode(signature)}";
     }
 
@@ -26,7 +27,7 @@ internal static class Jwt
         try
         {
             var signed = Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}");
-            if (!key.Rsa.VerifyData(signed, WebEncoders.Base64UrlDecode(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) return null;
+            if (!key.Ecdsa.VerifyData(signed, WebEncoders.Base64UrlDecode(parts[2]), HashAlgorithmName.SHA384)) return null;
             var payload = JsonSerializer.Deserialize<JsonElement>(WebEncoders.Base64UrlDecode(parts[1]));
             return payload.ValueKind == JsonValueKind.Object ? payload : null;
         }

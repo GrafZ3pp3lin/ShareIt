@@ -45,7 +45,7 @@ internal static class DiscoveryEndpoints
         ["response_types_supported"] = new[] { "code" },
         ["response_modes_supported"] = new[] { "query" },
         ["subject_types_supported"] = new[] { "public" },
-        ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
+        ["id_token_signing_alg_values_supported"] = new[] { "ES384" },
         ["code_challenge_methods_supported"] = new[] { "S256" },
         ["dpop_signing_alg_values_supported"] = new[] { "ES256" },
         ["token_endpoint_auth_methods_supported"] = new[] { "none" },

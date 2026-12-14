@@ -10,8 +10,8 @@ pieces this repository consumes:
 - A small loopback-only control plane for tests and manual API calls
 
 It does **not** model Keycloak's Admin API, userinfo, token revocation, service accounts, groups,
-passwords, or mail. Tokens are signed with an RSA key generated per process, so restarting the twin
-invalidates tokens and sessions from the previous run.
+passwords, or mail. Tokens are signed with an ES384 (P-384) key generated per process, matching the
+production realm, so restarting the twin invalidates tokens and sessions from the previous run.
 
 ## Run it
 
