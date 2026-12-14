@@ -338,6 +338,49 @@ public sealed class DpopProofValidatorTests
     }
 
     [TestMethod]
+    public async Task RejectsAnRsaProofKey()
+    {
+        var (_, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        using var rsa = RSA.Create(2048);
+        var parameters = rsa.ExportParameters(includePrivateParameters: false);
+        var rsaJwk = JsonSerializer.Serialize(new
+        {
+            kty = "RSA",
+            n = Base64UrlEncoder.Encode(parameters.Modulus),
+            e = Base64UrlEncoder.Encode(parameters.Exponent)
+        });
+        using var proofKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var proof = BuildProof(proofKey, rsaJwk, BuildPayload());
+
+        var result = await ValidateAsync(CreateValidator(), proof, CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("The DPoP proof key must be a P-256 EC key.", result.ErrorDescription);
+    }
+
+    [TestMethod]
+    public async Task RejectsAnEcProofKeyOnAnotherCurve()
+    {
+        var (_, jwk) = CreateKey();
+        var jkt = JwkThumbprint(jwk);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var parameters = key.ExportParameters(includePrivateParameters: false);
+        var p384Jwk = JsonSerializer.Serialize(new
+        {
+            kty = "EC",
+            crv = "P-384",
+            x = Base64UrlEncoder.Encode(parameters.Q.X),
+            y = Base64UrlEncoder.Encode(parameters.Q.Y)
+        });
+
+        var result = await ValidateAsync(CreateValidator(), BuildProof(key, p384Jwk, BuildPayload()), CnfClaim(jkt));
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("The DPoP proof key must be a P-256 EC key.", result.ErrorDescription);
+    }
+
+    [TestMethod]
     public async Task PlainBearerTokensPassWhenDpopIsNotRequired()
     {
         var result = await ValidateAsync(CreateValidator(new DpopSettings { Required = false }), null, cnfJson: null);

@@ -150,11 +150,12 @@ public sealed class DpopProofValidator(
             return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof public key is invalid.");
         }
 
-        // Only asymmetric keys are acceptable; symmetric keys would make the
-        // public key in the header verifiable by anyone with the same secret.
-        if (proofKey.Kty is not ("EC" or "RSA"))
+        // ES256 is the only accepted algorithm, so the key must be a P-256 EC
+        // key. This also rules out symmetric keys, which anyone holding the
+        // same secret could use to sign proofs.
+        if (proofKey.Kty != "EC" || proofKey.Crv != "P-256")
         {
-            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof key must be asymmetric.");
+            return DpopValidationResult.Failure("invalid_dpop_proof", "The DPoP proof key must be a P-256 EC key.");
         }
 
         // Bind proof → key: the signature must verify against the embedded jwk.
@@ -390,16 +391,12 @@ public sealed class DpopProofValidator(
 
     /// <summary>
     /// RFC 7638 JWK thumbprint: SHA-256 over the lexicographically sorted,
-    /// whitespace-free JSON of the key's required members.
+    /// whitespace-free JSON of the key's required members. Only EC keys reach
+    /// this point (see the key-type check in the validator).
     /// </summary>
     private static string ComputeJwkThumbprint(JsonWebKey key)
     {
-        var canonical = key.Kty switch
-        {
-            "EC" => $$"""{"crv":"{{key.Crv}}","kty":"{{key.Kty}}","x":"{{key.X}}","y":"{{key.Y}}"}""",
-            "RSA" => $$"""{"e":"{{key.E}}","kty":"{{key.Kty}}","n":"{{key.N}}"}""",
-            _ => throw new InvalidOperationException("Unsupported JWK key type.")
-        };
+        var canonical = $$"""{"crv":"{{key.Crv}}","kty":"{{key.Kty}}","x":"{{key.X}}","y":"{{key.Y}}"}""";
 
         return Base64UrlEncoder.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
