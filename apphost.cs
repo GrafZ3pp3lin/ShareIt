@@ -27,7 +27,7 @@ var postgres = builder.AddPostgres("postgres")
 var database = postgres.AddDatabase("shareit");
 
 // Mirrors the RustFS container used by the integration tests.
-var rustFs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.7")
+var rustFs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.1.0")
     .WithEnvironment("RUSTFS_ACCESS_KEY", RustFsAccessKey)
     .WithEnvironment("RUSTFS_SECRET_KEY", RustFsSecretKey)
     .WithEnvironment("RUSTFS_CONSOLE_ENABLE", "false")
@@ -36,7 +36,7 @@ var rustFs = builder.AddContainer("rustfs", "rustfs/rustfs", "1.0.7")
     .WithArgs("/data")
     .WithVolume("shareit-rustfs-data", "/data")
     .WithHttpEndpoint(targetPort: 9000, name: "http")
-    .WithHttpHealthCheck("/health");
+    .WithHttpHealthCheck("/health/ready");
 
 var authTwin = builder.AddDotnetProject("auth-twin", "backend/kroet.ShareIt.AuthTwin/kroet.ShareIt.AuthTwin.csproj")
     .WithHttpEndpoint(port: AuthTwinPort, targetPort: AuthTwinPort, name: "http", isProxied: false)

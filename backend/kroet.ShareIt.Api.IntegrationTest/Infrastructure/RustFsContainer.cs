@@ -31,7 +31,7 @@ internal sealed class RustFsContainer : IAsyncDisposable
     {
         Environment.SetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED", "true");
 
-        var container = new ContainerBuilder("rustfs/rustfs:1.0.7")
+        var container = new ContainerBuilder("rustfs/rustfs:1.1.0")
             .WithEnvironment("RUSTFS_ACCESS_KEY", AccessKey)
             .WithEnvironment("RUSTFS_SECRET_KEY", SecretKey)
             .WithEnvironment("RUSTFS_CONSOLE_ENABLE", "false")
@@ -42,7 +42,7 @@ internal sealed class RustFsContainer : IAsyncDisposable
             .WithWaitStrategy(Wait.ForUnixContainer()
                 .UntilHttpRequestIsSucceeded(request => request
                     .ForPort(S3Port)
-                    .ForPath("/health")))
+                    .ForPath("/health/ready")))
             .Build();
 
         await container.StartAsync();
