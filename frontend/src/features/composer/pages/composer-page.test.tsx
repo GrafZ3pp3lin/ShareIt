@@ -196,6 +196,29 @@ describe('<ComposerPage />', () => {
     expect(screen.getByText(/Generated for you and shown with the link/)).toBeInTheDocument();
   });
 
+  it('restores the radio to the active protection mode when the tab becomes visible', () => {
+    renderPage();
+    const code = screen.getByRole<HTMLInputElement>('radio', { name: 'Code' });
+    const generated = screen.getByRole<HTMLInputElement>('radio', { name: 'Generated password' });
+    fireEvent.click(code);
+    flush();
+
+    // Simulate a browser changing the native radio without a change event.
+    generated.checked = true;
+    expect(code).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Create code' })).toBeInTheDocument();
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      fireEvent(document, new Event('visibilitychange'));
+      expect(code).toBeChecked();
+      expect(generated).not.toBeChecked();
+      expect(screen.getByText(/single use · valid for 10 minutes/i)).toBeInTheDocument();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it('shows fixed limits instead of pickers for a guest', () => {
     renderPage();
 

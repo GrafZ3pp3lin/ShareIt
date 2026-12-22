@@ -138,6 +138,13 @@ export const dict = {
       'Anyone holding this single link has everything. For maximum security, send the link and the passphrase through different channels — link by mail, passphrase by chat, for example.',
     noPasswordNote:
       "Anyone with the link can open it — including you, and that counts as an access. Don't test it on yourself.",
+    qr: 'QR',
+    loadingQr: 'Generating QR code…',
+    failedQr: 'Could not generate a QR code. You can still copy the link above.',
+    qrLabel: 'QR code for the package link',
+    combinedQrLabel: 'QR code for the link and passphrase',
+    qrHint: 'Scan with a phone camera to open the link.',
+    combinedQrHint: 'Scan with a phone camera. This code includes the passphrase, so only share it with the recipient.',
     another: 'Upload another'
   },
   errors: {

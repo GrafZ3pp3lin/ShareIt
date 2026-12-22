@@ -1,5 +1,5 @@
 import { clsx } from 'clsx/lite';
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createSignal, onSettled } from 'solid-js';
 import { useI18n } from '../../../i18n/i18n.tsx';
 import type { PassphraseStrength } from '../../../shared/crypto/passphrase.ts';
 import type { PasswordMode } from '../use-composer.ts';
@@ -38,6 +38,28 @@ const DESCRIPTION_KEYS = {
 export function ProtectionPicker(props: ProtectionPickerProps) {
   const { t } = useI18n();
   const [revealed, setRevealed] = createSignal(false);
+  let fieldset: HTMLFieldSetElement | undefined;
+
+  onSettled(() => {
+    // The browser can restore native checked state independently of the composer.
+    const syncChecked = () => {
+      const radio = fieldset?.querySelector<HTMLInputElement>(`input[type="radio"][value="${props.mode}"]`);
+      if (radio && !radio.checked) {
+        radio.checked = true;
+      }
+    };
+    const syncOnVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncChecked();
+      }
+    };
+    window.addEventListener('pageshow', syncChecked);
+    document.addEventListener('visibilitychange', syncOnVisible);
+    return () => {
+      window.removeEventListener('pageshow', syncChecked);
+      document.removeEventListener('visibilitychange', syncOnVisible);
+    };
+  });
 
   const strengthLabel = () => {
     const strength = props.strength;
@@ -48,7 +70,12 @@ export function ProtectionPicker(props: ProtectionPickerProps) {
   };
 
   return (
-    <fieldset class="m-0 grid gap-px rounded-xl border border-border-soft bg-panel p-1.5">
+    <fieldset
+      ref={(element) => {
+        fieldset = element;
+      }}
+      class="m-0 grid gap-px rounded-xl border border-border-soft bg-panel p-1.5"
+    >
       <legend class="sr-only">{t('options.password.label')}</legend>
       <For each={MODES}>
         {(mode) => {

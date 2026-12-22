@@ -3,6 +3,7 @@ import { useI18n } from '../../../i18n/i18n.tsx';
 import { CopyButton } from '../../../shared/components/copy-button.tsx';
 import { formatShortCode } from '../../../shared/short-code.ts';
 import type { ComposerResult } from '../use-composer.ts';
+import { ShareLinkRow } from './share-link-row.tsx';
 
 type ResultPanelProps = {
   result: ComposerResult;
@@ -56,10 +57,9 @@ export function ResultPanel(props: ResultPanelProps) {
 
         <div class="grid gap-1.5">
           <div class="tiny-label">{t('result.link')}</div>
-          <div class="link-field">
-            <span class="min-w-0 flex-1 truncate">{props.result.link}</span>
-            <CopyButton value={props.result.link} variant="inline" />
-          </div>
+          <Show keyed when={props.result.link}>
+            {(link) => <ShareLinkRow link={link} />}
+          </Show>
         </div>
 
         <Show when={props.result.passphrase}>
@@ -73,14 +73,15 @@ export function ResultPanel(props: ResultPanelProps) {
                 </div>
               </div>
 
-              <div class="grid gap-1.5">
-                <div class="tiny-label">{t('result.combined')}</div>
-                <div class="link-field">
-                  <span class="min-w-0 flex-1 truncate">{props.result.linkWithPassphrase}</span>
-                  <CopyButton value={props.result.linkWithPassphrase ?? ''} variant="inline" />
-                </div>
-                <div class="caution">{t('result.channels')}</div>
-              </div>
+              <Show keyed when={props.result.linkWithPassphrase}>
+                {(link) => (
+                  <div class="grid gap-1.5">
+                    <div class="tiny-label">{t('result.combined')}</div>
+                    <ShareLinkRow link={link} includesPassphrase />
+                    <div class="caution">{t('result.channels')}</div>
+                  </div>
+                )}
+              </Show>
             </>
           )}
         </Show>
@@ -90,9 +91,11 @@ export function ResultPanel(props: ResultPanelProps) {
         </Show>
       </Show>
 
-      <button type="button" class="btn btn-secondary w-fit" onClick={props.onReset}>
-        {t('result.another')}
-      </button>
+      <div class="border-t border-border-soft pt-4">
+        <button type="button" class="btn btn-primary" onClick={props.onReset}>
+          {t('result.another')}
+        </button>
+      </div>
     </div>
   );
 }

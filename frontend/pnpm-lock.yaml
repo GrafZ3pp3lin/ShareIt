@@ -215,6 +215,9 @@ importers:
       solid-js:
         specifier: 2.0.5
         version: 2.0.5
+      uqr:
+        specifier: 0.1.3
+        version: 0.1.3
     devDependencies:
       '@iconify-json/lucide':
         specifier: 1.2.165
@@ -2571,6 +2574,9 @@ packages:
       webpack:
         optional: true
 
+  uqr@0.1.3:
+    resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
+
   vite-plugin-solid@3.0.0-next.27:
     resolution: {integrity: sha512-bDzjIIplkSDH73BiGP9pbPR3ZnjeUA18SAYugLhqDCy4u0bl3qdrETstxrXuo2vHXLB0VD9rvOr0iesZBBul4Q==}
 
@@ -4529,6 +4535,8 @@ snapshots:
       esbuild: 0.28.2
       rolldown: 1.4.0
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+
+  uqr@0.1.3: {}
 
   vite-plugin-solid@3.0.0-next.27(@solidjs/web@2.0.5(solid-js@2.0.5))(@testing-library/jest-dom@8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2))(solid-js@2.0.5)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
